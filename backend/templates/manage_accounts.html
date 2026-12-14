@@ -8,7 +8,7 @@
     <p>Each invite works once and expires after seven days. Share the code privately.</p>
     {% if code %}
       <label>One-time invite code <input id="invite-code" value="{{ code }}" readonly></label>
-      <p role="status">Copy the code now; it is not shown again. Send it with the <a href="{{ url_for('register') }}">registration page</a>.</p>
+      <p role="status">Copy the code now; it is not shown again. Send it with the <a href="{{ url_for('register', _external=True) }}">registration page</a>.</p>
     {% else %}
       <form method="post">
         <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -20,7 +20,7 @@
     <h2>Help someone reset their password</h2>
     {% if recovery_code %}
       <label>Recovery code for {{ recipient }} <input id="recovery-code" value="{{ recovery_code }}" readonly></label>
-      <p role="status">Send this code privately with the <a href="{{ url_for('recover') }}">reset page</a> link. It expires in one hour and won't be shown again.</p>
+      <p role="status">Send this code privately with the <a href="{{ url_for('recover', _external=True) }}">reset page</a> link. It expires in one hour and won't be shown again.</p>
     {% endif %}
     <form method="post">
       <input type="hidden" name="csrf" value="{{ csrf }}">

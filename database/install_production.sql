@@ -11,7 +11,8 @@ SELECT current_database() = :'target_db'
    AND EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'postgis')
    AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'app_role' AND rolcanlogin
                AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)
-               AND NOT pg_has_role(oid, current_user, 'MEMBER')) AS valid_target
+               AND NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE member = pg_roles.oid)
+               AND NOT has_database_privilege(oid, current_database(), 'CREATE')) AS valid_target
 \gset
 \if :valid_target
 \else
@@ -19,5 +20,5 @@ DO $$ BEGIN RAISE EXCEPTION 'Expected a fresh dedicated database with PostGIS an
 \endif
 
 \ir install.sql
-\ir permissions/app.sql
+\ir permissions/production.sql
 SELECT pg_advisory_unlock(601597404240015);

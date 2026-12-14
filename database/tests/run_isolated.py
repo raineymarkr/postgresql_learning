@@ -99,6 +99,9 @@ def check_competing_withdrawals(connection_options: dict) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cluster-parent", type=Path, help="Directory for the new temporary cluster")
+    parser.add_argument("--nginx-bin", type=Path, help="Test mounted Waitress behind an isolated Nginx process")
+    parser.add_argument("--production-sql-rehearsal", action="store_true",
+                        help="Rehearse production provisioning, installation, privileges and restore in this disposable cluster")
     parser.add_argument("--browser-rehearsal", metavar="CHANNEL",
                         help="Also run the Playwright mobile and print check (for example, msedge)")
     parser.add_argument("--backup-rehearsal", action="store_true",
@@ -181,30 +184,10 @@ def main() -> None:
                 "-f", str(script), **kwargs,
             )
 
-        # Exercise the actual production SQL on a new database in this temporary cluster.
-        with psycopg.connect(dbname="postgres", autocommit=True, **options) as conn:
-            conn.execute("CREATE ROLE seedbank_prod_app LOGIN")
-            conn.execute("CREATE DATABASE seedbank_prod")
-        with psycopg.connect(dbname="seedbank_prod", **options) as conn:
-            conn.execute("CREATE EXTENSION postgis")
-        install_production = (
-            "psql", "-X", "-w", "-h", options["host"], "-p", str(port), "-U", options["user"],
-            "-v", "target_db=seedbank_prod", "-v", "owner_role=seedbank_test_owner",
-            "-v", "app_role=seedbank_prod_app",
-            "-f", str(DATABASE_DIR / "install_production.sql"),
-        )
-        run(*install_production, "-d", "seedbank_prod")
-        for denied_target in ("seedbank_prod", "seedbank_dev"):
-            refused = run(*install_production, "-d", denied_target, check=False, capture_output=True, text=True)
-            assert refused.returncode != 0 and "Expected a fresh dedicated database" in refused.stderr
-        with psycopg.connect(dbname="seedbank_prod", **options) as conn:
-            conn.execute("SET ROLE seedbank_prod_app")
-            assert conn.execute("SELECT count(*) FROM sandbox.web_accounts").fetchone() == (0,)
-            assert conn.execute("SELECT count(*) FROM sandbox.species").fetchone() == (0,)
-            assert not conn.execute(
-                "SELECT has_schema_privilege(current_user, 'sandbox', 'CREATE')",
-            ).fetchone()[0]
-        print("PASS: production SQL installed without sample records and rejected reuse or a development target")
+        if args.production_sql_rehearsal:
+            from production_rehearsal import check_production
+
+            check_production(options, cluster_dir)
 
         migrations = DATABASE_DIR / "migrations"
         correction_migration = migrations / "011_correction_metadata.sql"
@@ -271,6 +254,9 @@ def main() -> None:
         check_intake(test_options, env)
         demo_passwords = {name: secrets.token_urlsafe(24) for name in ("member", "neighbor", "steward")}
         check_browser_intake(test_options, demo_passwords)
+        if args.nginx_bin:
+            from mounted_integration import check_mounted
+            check_mounted(args.nginx_bin.resolve(strict=True), test_options, cluster_dir, demo_passwords)
         check_competing_withdrawals(test_options)
         if args.backup_rehearsal:
             from backup_rehearsal import check_backup_restore

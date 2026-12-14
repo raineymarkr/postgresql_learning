@@ -5,7 +5,8 @@ param(
     [ValidatePattern('^[a-z][a-z0-9_]{0,62}$')][string]$Database = 'seedbank_prod',
     [ValidatePattern('^[a-z][a-z0-9_]{0,62}$')][string]$OwnerRole = 'seedbank_prod_owner',
     [ValidatePattern('^[a-z][a-z0-9_]{0,62}$')][string]$AppRole = 'seedbank_prod_app',
-    [ValidatePattern('^[a-z][a-z0-9_]{0,62}$')][string]$Provisioner
+    [ValidatePattern('^[a-z][a-z0-9_]{0,62}$')][string]$Provisioner,
+    [switch]$BuildOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -27,7 +28,10 @@ $runtime = Join-Path $venv 'Scripts/python.exe'
 
 Push-Location $repo
 try {
-    foreach ($program in @('python', 'npm.cmd', 'psql')) {
+    if ($BuildOnly -and $Provisioner) { throw '-BuildOnly cannot be combined with -Provisioner.' }
+    $programs = @('python', 'npm.cmd')
+    if (-not $BuildOnly) { $programs += 'psql' }
+    foreach ($program in $programs) {
         Get-Command $program -ErrorAction Stop | Out-Null
     }
     if (-not (Test-Path -LiteralPath $runtime)) {
@@ -36,6 +40,10 @@ try {
     Invoke-Checked $runtime @('-m', 'pip', 'install', '-r', 'backend/requirements-production.txt')
     Invoke-Checked npm.cmd @('ci')
     Invoke-Checked npm.cmd @('run', 'build')
+    if ($BuildOnly) {
+        Write-Host 'Release dependencies and assets built. No database commands were run.'
+        return
+    }
 
     if ($Provisioner) {
         Invoke-Checked psql ($connection + $variables + @('-U', $Provisioner, '-d', 'postgres',
@@ -46,7 +54,7 @@ try {
     Invoke-Checked psql ($connection + $variables + @('-U', $OwnerRole, '-d', $Database,
         '-f', 'database/install_production.sql'))
     Write-Host "Installed into $Database on ${DatabaseHost}:$DatabasePort. No sample data was loaded."
-    Write-Host "Set the runtime DB_* and session variables, then run scripts/start-production.ps1. See docs/deployment.md."
+    Write-Host "Create the external production.env, then run scripts/start-production.ps1. See docs/deployment.md."
 }
 finally {
     Pop-Location

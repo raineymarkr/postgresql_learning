@@ -6,7 +6,8 @@ from psycopg.rows import dict_row
 from dotenv import load_dotenv
 
 def get_connection():
-    load_dotenv(Path(__file__).with_name(".env"))
+    if os.environ.get("SEEDBANK_PRODUCTION") != "1":
+        load_dotenv(Path(__file__).with_name(".env"))
     return psycopg.connect(
         host=os.environ["DB_HOST"],
         port=int(os.environ["DB_PORT"]),

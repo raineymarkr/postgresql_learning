@@ -46,7 +46,7 @@ def _record_id(value: str) -> int:
     return record_id
 
 
-def create_app() -> Flask:
+def create_app(*, production_host: str | None = None, mount: str = "") -> Flask:
     app = Flask(__name__)
     secret = os.environ["SEEDBANK_SESSION_KEY"]
     if len(secret) < 32:
@@ -61,6 +61,17 @@ def create_app() -> Flask:
         PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
         MAX_CONTENT_LENGTH=16 * 1024,
     )
+    if production_host:
+        app.config.update(
+            DEBUG=False,
+            APPLICATION_ROOT=mount or "/",
+            PREFERRED_URL_SCHEME="https",
+            SERVER_NAME=production_host,
+            TRUSTED_HOSTS=[production_host],
+            SESSION_COOKIE_NAME="deowning_session",
+            SESSION_COOKIE_PATH=f"{mount}/",
+            SESSION_COOKIE_SECURE=True,
+        )
 
     @app.before_request
     def verify_form_token():

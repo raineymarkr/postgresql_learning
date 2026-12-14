@@ -1,54 +1,69 @@
-# PostgreSQL backup and restore
+﻿# PostgreSQL backup and restore
 
-The seed bank database contains the append-only seed ledger, propagation and planting records, and potentially private locations and recipient details. A tracking CSV is not a restorable backup.
+The database contains private location and recipient records, password hashes, invitation and recovery digests, private messages, reports, and profile pictures. A tracking CSV is not a restorable backup. The custom-format PostgreSQL archive **is not encrypted**.
 
 ## Rehearse without pilot data
 
-From the repository root, with the local backend Python environment and PostgreSQL tools on PATH:
+From the repository root, with Python requirements and PostgreSQL/PostGIS tools installed:
 
 ~~~powershell
-backend/.venv/Scripts/python.exe database/tests/run_isolated.py --backup-rehearsal
+python database/tests/run_isolated.py --production-sql-rehearsal --backup-rehearsal
 ~~~
 
-This command creates an isolated PostgreSQL instance, populates synthetic records, and uses `pg_dump` and `pg_restore` to restore a custom-format archive into a new database in that instance. It compares all seed-bank tables, views and identity sequence state, checks that PostGIS works, and tests the restored access and ledger balance as a non-owner login. It does not connect to the configured pilot database. The synthetic archive is in the temporary cluster directory reported by the runner.
+The production rehearsal runs the real provisioning and installation SQL in a new temporary PostgreSQL cluster, authenticates as separate owner and runtime logins, checks effective grants and the ledger, dumps as the owner, and restores into another database. The development rehearsal exercises its separate backup flow. Both compare records, views and sequences; neither touches the running PostgreSQL service. Production rehearsal archives contain synthetic data only.
 
-This rehearsal covers logical database recovery. It does not prove recovery on another host, recovery of separately managed browser accounts, or recovery after an actual outage.
+## Back up an authorized production database
 
-## Back up an authorized database
-
-Use a PostgreSQL client that supports the source server version. Supply the authorized host, port, login and database explicitly, and choose a new filename in approved private storage:
+Use a client compatible with the source server and confirm host, port and database explicitly. Use a protected destination on an encrypted Windows volume (for example, BitLocker) or an approved encrypted backup destination. Keep an additional encrypted copy off-host, and protect encryption recovery keys separately. Encrypt before moving data off the protected volume; remember that decrypted staging files, archive lists and snapshots can also expose data. A directory ACL does not replace encryption.
 
 ~~~powershell
-pg_dump -h SOURCE_HOST -p SOURCE_PORT -U BACKUP_LOGIN -Fc --file seedbank-YYYY-MM-DD.dump SOURCE_DB
-pg_restore --list seedbank-YYYY-MM-DD.dump
+$dump = 'E:\DeowningProduction\backups\seedbank_prod-YYYY-MM-DD.dump'
+if (Test-Path -LiteralPath $dump) { throw 'Choose a new backup path.' }
+pg_dump -h localhost -p 5432 -U seedbank_prod_owner -d seedbank_prod -Fc -f $dump
+if ($LASTEXITCODE -ne 0) { throw 'Dump failed; do not treat the output as a backup.' }
+pg_restore --list $dump
+if ($LASTEXITCODE -ne 0) { throw 'Invalid or unreadable dump.' }
 ~~~
 
-Back up the full database, not just the ledger or selected tables. The custom archive contains schema, data, and identity sequences. Restrict access to the archive as you would to the database; keep a protected copy separate from the running server. Let PostgreSQL prompt for credentials or use an approved local password mechanism; do not put passwords in this guide, the repository, or command history.
+Use an NTFS ACL on `config`, `backups` and decrypted staging areas. Disable inheritance where it includes broad principals, remove broad explicit entries, and verify with `icacls`. Limit backups to authorized backup operators and administrators; the DeOwning service needs read access to its config, not to backups. Restrict database passwords, the production dotenv file, signing keys, and any PostgreSQL password file separately. Do not put secrets in arguments, transcripts, Git, or shared log directories. Prefer psql prompts or a private password file and never leave a global password set across different DB roles.
 
-Record the server and PostGIS versions, migration level, backup date, who can recover the backup, and the retention decision. PostgreSQL cluster-level roles and Flask application configuration are managed separately. Keep a protected copy of the account mapping and deployment configuration outside Git; do not reuse signing keys unnecessarily when restoring into a rehearsal environment.
+Record the release commit/migration level, server and PostGIS versions, archive integrity and retention. PostgreSQL roles and memberships are **cluster-wide** and not recreated by a per-database dump: securely document only the required role definitions, not plaintext passwords. Do not blindly replay cluster globals onto a shared instance. Store app configuration and signing keys separately from the database archive; use a distinct signing key on recovery rehearsal sites. If the production signing key is compromised, rotate it, which invalidates signed sessions. Rotate compromised DB credentials independently.
 
 ## Restore to a separate environment
 
-1. Select a separate recovery instance with compatible PostgreSQL and PostGIS installed. Confirm the destination host and database. Create an empty database under the intended restore owner and provision a separate non-owner app login. Do not restore over the running database.
-2. Restore without replaying source ownership or grants. Use a trusted archive and stop on errors:
+Restore only a trusted, reviewed archive on a compatible PostgreSQL/PostGIS instance. Do not use `pg_restore --clean` or `--create`, and do not restore over the running database. Do not run the schema installer over a restore target.
+
+1. Provision a fresh, non-serving database owned by the intended restore owner and a distinct unprivileged runtime login with no memberships. Use dedicated roles on a separate instance or verify any pre-existing roles without changing unrelated memberships or databases.
+2. Install matching PostGIS into the empty target as a privileged extension administrator. On the rehearsed PostgreSQL/PostGIS installation, a non-superuser database owner could **not** install PostGIS. Keep the extension owned by the administrator, not by the runtime role. Record `SELECT postgis_full_version();` on source and target. See [PostgreSQL extension privileges](https://www.postgresql.org/docs/current/sql-createextension.html).
+3. The current production database stores application objects under `sandbox`, and the PostGIS extension manages `public`. Restore the application schema/data as the **non-superuser database owner**; restore the archive entry for PostGIS custom SRIDs as the **extension administrator**. The standard PostGIS definitions and CRS rows already exist after extension installation. Do not restore public definitions over them. First inspect the archive list: this procedure covers the repository's `sandbox` schema and PostGIS `public.spatial_ref_sys` configuration rows. Extra schemas, large objects, other extensions or additional extension configuration tables require a separate restore plan before cutover. The schema filter restores the contents, not the schema declaration; create the empty schema as the restore owner.
 
    ~~~powershell
-   pg_restore -h RECOVERY_HOST -p RECOVERY_PORT -U RESTORE_OWNER --exit-on-error --single-transaction --no-owner --no-acl -d EMPTY_RECOVERY_DB seedbank-YYYY-MM-DD.dump
+   $recovery = 'seedbank_prod_recovery'
+   $list = 'E:\DeowningProduction\backups\postgis-data.list'
+   $toc = pg_restore --list $dump
+   if ($LASTEXITCODE -ne 0) { throw 'Cannot read archive catalog.' }
+   $srids = @($toc | Where-Object { $_ -match '^\d+;.*\bTABLE DATA public spatial_ref_sys\b' })
+   if ($srids.Count -ne 1) { throw 'Review PostGIS archive entries before restoring.' }
+   $srids | Set-Content -Encoding ascii -LiteralPath $list
+
+   psql -X -v ON_ERROR_STOP=1 -h RECOVERY_HOST -p RECOVERY_PORT -U RESTORE_OWNER -d $recovery -c "CREATE SCHEMA sandbox"
+   if ($LASTEXITCODE -ne 0) { throw 'Could not create the empty application schema.' }
+
+   pg_restore -h RECOVERY_HOST -p RECOVERY_PORT -U EXTENSION_ADMIN --exit-on-error --single-transaction --no-owner --no-acl --use-list $list -d $recovery $dump
+   if ($LASTEXITCODE -ne 0) { throw 'PostGIS data restore failed.' }
+   pg_restore -h RECOVERY_HOST -p RECOVERY_PORT -U RESTORE_OWNER --exit-on-error --single-transaction --no-owner --no-acl --schema=sandbox -d $recovery $dump
+   if ($LASTEXITCODE -ne 0) { throw 'Application restore failed.' }
    ~~~
 
-3. Reapply privileges for the actual recovery app role using grants that match the restored schema version. For a database through migration 023 with the standard `seedbank_dev_app` role provisioned, run [the development grant script](../database/permissions/dev.sql) as the owner:
+4. Reapply the release's [production grants](../database/permissions/production.sql) as the restore owner, then run the [effective privilege audit](../database/permissions/audit_runtime.sql) as the actual runtime login. Keep the recovery database off the public application until verification. Example:
 
    ~~~powershell
-   psql -X -v ON_ERROR_STOP=1 -h RECOVERY_HOST -p RECOVERY_PORT -U RESTORE_OWNER -d EMPTY_RECOVERY_DB -f database/permissions/dev.sql
+   psql -X -v ON_ERROR_STOP=1 -v app_role=seedbank_prod_app -h RECOVERY_HOST -p RECOVERY_PORT -U RESTORE_OWNER -d $recovery -f database/permissions/production.sql
+   if ($LASTEXITCODE -ne 0) { throw 'Production grants failed.' }
+   psql -X -h RECOVERY_HOST -p RECOVERY_PORT -U seedbank_prod_app -d $recovery -f database/permissions/audit_runtime.sql
+   if ($LASTEXITCODE -ne 0) { throw 'Effective privileges failed.' }
    ~~~
 
-4. Compare records and balances with the source or its backup manifest. Trace a sample lot from intake through propagation, distributions, plantings and observations. Confirm the app can connect as the non-owner login, a valid write works, and ledger mutations and unauthorized browsing remain denied. Use synthetic or approved test records for any write checks.
-5. Record the recovery duration and problems found. Keep the running system unchanged until a steward and maintainer have reviewed the recovery result and authorized a cutover.
+5. Compare counts, balances, sample histories, identity sequence state, schema ownership, and custom SRIDs to source or the backup manifest. Confirm the app works under the runtime login and ledger modifications are denied. Use synthetic/approved records for writes. The script's production login only accepts the dedicated production database name, so test app startup for a renamed restore using a separate rehearsal instance/configuration, not by pointing the live service there. Record the time and unresolved checks before authorizing any cutover.
 
-Backups after migration 020 contain browser password hashes and invitation digests. Keep backups private. The session signing key is separate from the database; rotate it after a compromise.
-
-From migration 021, backups also contain private message bodies, notifications, and recovery code digests. Restrict access to backup operators; the archive itself does not encrypt message content.
-
-From migration 022, backups also contain normalized profile pictures and message read state.
-
-From migration 023, backups also contain private conversation controls, report reasons, and steward resolution records. Reapply [shared grants](../database/permissions/app.sql) with `-v app_role=seedbank_prod_app` (or the actual production role) when restoring production.
+The extension configuration restore, application restore, and production ACL transaction are separate stages. If a stage fails, stop and record which stages committed; do not replay the entire run over committed objects. For a fresh retry use a different empty recovery database or have the administrator assess the partial restore and resume only a verified missing stage. Do not automate drops. See [pg_restore transaction and filtering options](https://www.postgresql.org/docs/current/app-pgrestore.html).

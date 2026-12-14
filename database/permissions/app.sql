@@ -2,6 +2,17 @@
 
 BEGIN;
 
+\if :{?deowning_production_acl}
+SELECT current_database() AS production_acl_db \gset
+REVOKE CONNECT, TEMPORARY ON DATABASE :"production_acl_db" FROM PUBLIC;
+GRANT CONNECT ON DATABASE :"production_acl_db" TO :"app_role";
+REVOKE CREATE ON SCHEMA public FROM PUBLIC, :"app_role";
+REVOKE ALL ON SCHEMA sandbox FROM PUBLIC;
+REVOKE ALL ON ALL TABLES IN SCHEMA sandbox FROM PUBLIC;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA sandbox FROM PUBLIC;
+REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA sandbox FROM PUBLIC;
+\endif
+
 GRANT USAGE ON SCHEMA sandbox
 TO :"app_role";
 
