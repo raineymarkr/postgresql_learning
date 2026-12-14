@@ -150,6 +150,10 @@ def check_requests(port, upstream, passwords, Image, BytesIO):
     account = request(MOUNT + "/account")[2]
     assert b'data-activity-url="/deowning/account/activity"' in account
     assert request(MOUNT + "/account/activity")[0] == 200
+    assert b'href="/deowning/account/profile"' in account
+    profile = request(MOUNT + "/account/profile")[2]
+    assert request(MOUNT + "/account/profile", {"csrf": csrf(profile), "display_name": "Mounted steward"})[1]["Location"] == MOUNT + "/account/profile"
+    assert b"Mounted steward" in request(MOUNT + "/members/steward")[2]
     assert b'action="/deowning/logout"' in account and b'action="/deowning/account/avatar"' in account
     accounts = request(MOUNT + "/accounts")[2]
     invite = request(MOUNT + "/accounts", {"csrf": csrf(accounts), "action": "invite"})[2]

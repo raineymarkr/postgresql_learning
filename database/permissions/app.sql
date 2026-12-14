@@ -91,6 +91,9 @@ GRANT SELECT, INSERT, UPDATE (muted, blocked) ON sandbox.conversation_controls T
 GRANT SELECT, INSERT (message_id, reporter, reason), UPDATE (resolved_by, resolved_at)
 ON sandbox.message_reports TO :"app_role";
 
+GRANT SELECT, INSERT, UPDATE (display_name, biography, interests, mutual_aid, operating_area,
+    travel_miles, availability_days, available, public_fields) ON sandbox.member_profiles TO :"app_role";
+
 COMMIT;
 
 \echo Application permissions configured.

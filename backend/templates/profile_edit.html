@@ -1,0 +1,31 @@
+{% extends "account_layout.html" %}
+{% block title %}Edit member profile{% endblock %}
+{% block content %}
+<h1>Edit member profile</h1>
+<p>Everything here is optional. Only checked fields are shared with signed-in members. Do not enter a home address.</p>
+<p><a href="{{ url_for('skill_share') }}">Manage your self-reported skills in Skill Share</a>.</p>
+<form method="post" class="panel">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for field, limit in text_limits.items() %}
+    <label>{{ field.replace('_', ' ')|capitalize }}
+      <textarea name="{{ field }}" rows="2" maxlength="{{ limit }}">{{ profile[field] or '' }}</textarea>
+    </label>
+  {% endfor %}
+  <label>Travel radius in miles <input type="number" name="travel_miles" min="0" max="250" value="{{ profile.travel_miles if profile.travel_miles is not none else '' }}"></label>
+  <fieldset class="notification-preferences mb-3">
+    <legend>Usual days available</legend>
+    {% for day in days %}
+    <label><input type="checkbox" name="availability_days" value="{{ loop.index }}"{% if loop.index in (profile.availability_days or []) %} checked{% endif %}> {{ day }}</label>
+    {% endfor %}
+    <label><input type="checkbox" name="available"{% if profile.available %} checked{% endif %}> Available for requests right now</label>
+  </fieldset>
+  <fieldset class="notification-preferences mb-3">
+    <legend>Share with signed-in members</legend>
+    {% for field in fields %}
+    <label><input type="checkbox" name="public_fields" value="{{ field }}"{% if field in profile.public_fields %} checked{% endif %}> {{ field.replace('_', ' ')|capitalize }}</label>
+    {% endfor %}
+  </fieldset>
+  <button>Save profile</button>
+</form>
+<p class="mt-3"><a href="{{ url_for('member_profile', username=g.account.username) }}">View your profile</a></p>
+{% endblock %}

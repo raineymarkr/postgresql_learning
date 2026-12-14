@@ -24,5 +24,9 @@
 \ir migrations/021_member_communications.sql
 \ir migrations/022_account_header.sql
 \ir migrations/023_conversation_controls.sql
+SELECT current_database() AS target_db \gset
+\set adopt_023 1
+\ir migrate.sql
+\unset adopt_023
 
 \echo Database installation completed successfully.

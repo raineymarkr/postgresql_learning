@@ -40,7 +40,7 @@
       <article class="col-sm-6 col-lg-4">
         <div class="panel h-100">
           <h2 class="h4 mt-0">{{ entry.skill }}</h2>
-          <p>{{ 'Your listing' if entry.mine else 'Shared by ' ~ entry.owner }}{% if not entry.listed %} · Hidden{% endif %}</p>
+          <p>{% if entry.mine %}Your listing{% else %}Shared by <a href="{{ url_for('member_profile', username=entry.owner) }}">{{ entry.owner }}</a>{% endif %}{% if not entry.listed %} · Hidden{% endif %}</p>
           {% if entry.description %}<p class="sheet-notes">{{ entry.description }}</p>{% endif %}
           {% if entry.mine %}
           <details data-modal>

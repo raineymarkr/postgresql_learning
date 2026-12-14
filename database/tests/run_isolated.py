@@ -190,6 +190,30 @@ def main() -> None:
             check_production(options, cluster_dir)
 
         migrations = DATABASE_DIR / "migrations"
+        with psycopg.connect(dbname="postgres", autocommit=True, **options) as conn:
+            conn.execute("CREATE DATABASE seedbank_legacy_test")
+        with psycopg.connect(dbname="seedbank_legacy_test", **options) as conn:
+            conn.execute("CREATE EXTENSION postgis")
+        for script in sorted(migrations.glob("*.sql")):
+            if script.name.startswith("024"):
+                break
+            sql("seedbank_legacy_test", script)
+        with psycopg.connect(dbname="seedbank_legacy_test", **options) as conn:
+            conn.execute("INSERT INTO sandbox.species (scientific_name) VALUES ('Baseline preservation sentinel')")
+        migrate_path = DATABASE_DIR / "migrate.sql"
+        migration_command = ("psql", "-X", "-w", "-h", options["host"], "-p", str(port), "-U", options["user"],
+                             "-d", "seedbank_legacy_test", "-f", str(migrate_path))
+        rejected = run(*migration_command, "-v", "target_db=wrong_database", check=False, capture_output=True, text=True)
+        assert rejected.returncode != 0 and "preflight failed" in rejected.stderr
+        rejected = run(*migration_command, "-v", "target_db=seedbank_legacy_test", check=False, capture_output=True, text=True)
+        assert rejected.returncode != 0 and "explicitly set adopt_023" in rejected.stderr
+        run(*migration_command, "-v", "target_db=seedbank_legacy_test", "-v", "adopt_023=1")
+        run(*migration_command, "-v", "target_db=seedbank_legacy_test")
+        with psycopg.connect(dbname="seedbank_legacy_test", **options) as conn:
+            assert conn.execute("SELECT count(*),max(version),count(*) FILTER (WHERE adopted) FROM sandbox.schema_migrations").fetchone() == (26, 25, 24)
+            assert conn.execute("SELECT scientific_name FROM sandbox.species").fetchone() == ("Baseline preservation sentinel",)
+        print("PASS: versioned adoption on disposable 023 schema, isolated target guard and safe retry", flush=True)
+
         correction_migration = migrations / "011_correction_metadata.sql"
         for script in sorted(migrations.glob("*.sql")):
             if script < correction_migration:

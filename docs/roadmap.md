@@ -11,9 +11,11 @@ The first release should let a garden steward trace seeds from collection throug
 | Paper-to-planting workflow | The browser supports propagation, distributions, planting, repeat observations, a member tracking view with private fields removed, and a full steward tracking sheet with CSV and print views. |
 | Tool lending | [Local workflow](development.md#try-tool-lending): register and find tools, check them out, and return them. Damaged returns block checkout until a steward records an inspection. Reservations, scheduled maintenance, and separate library permissions remain open. |
 | Divlab and Skill Share | [Local workflows](development.md#try-divlab-and-skill-share): post and offer help, choose a volunteer, close with a report back, and search opt-in skills. Divlab selections can generate in-app alerts; automated matching, routing, and certifications are not implemented. |
-| Pilot and handoff | Local prototype, not deployed. A [sample browser preview](development.md#try-browser-intake-locally), synthetic browser rehearsal, and [PostgreSQL backup/restore](backup-restore.md) rehearsal are available. Steward review, hosting and sharing decisions, and recovery on the intended pilot infrastructure are pending. |
+| Pilot and handoff | The maintainer reports the initial Windows release is live; this branch does not alter it. A [sample browser preview](development.md#try-browser-intake-locally), synthetic browser rehearsal, and [PostgreSQL backup/restore](backup-restore.md) rehearsal are available. Steward review, hosting and sharing decisions, and recovery on the intended pilot infrastructure are pending. |
 
-**Next:** rehearse one request with two or three people using fictional data. Check whether volunteers can discover the request, understand who was selected, and know how to coordinate the handoff without a dispatcher. Separately, test the checkout-and-return and [seed-bank handoff](pilot-rehearsal.md) workflows.
+**Phase 2:** [Increment plan](phase-2.md), [requirements matrix](requirements-traceability.md), and [versioned migration procedure](migrations.md). The first increment adds optional member profiles and schema tracking. Divlab categories and timing are the next dependency for targeting and participation.
+
+**Pilot exercise:** rehearse one request with two or three people using fictional data. Check whether volunteers can discover the request, understand who was selected, and know how to coordinate the handoff without a dispatcher. Separately, test the checkout-and-return and [seed-bank handoff](pilot-rehearsal.md) workflows.
 
 ## 1. Make development safe and repeatable
 

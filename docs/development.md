@@ -12,7 +12,7 @@ From the repository root in PowerShell:
 
 ~~~powershell
 python -m venv backend/.venv
-backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+backend/.venv/Scripts/python.exe -m pip install -r backend/requirements-production.txt
 backend/.venv/Scripts/python.exe -m unittest discover -s backend/tests
 ~~~
 
@@ -83,7 +83,7 @@ The isolated test runner also exercises the CLI with real PostgreSQL logins, inc
 
 ## Connect the browser to a persistent development database
 
-Use a dedicated database containing only the pilot group's records since this version has no per-row group identifier. Verify the database is installed or upgraded through migration 023 and that the application grants are in place. Configure the non-owner PostgreSQL application login in `backend/.env` or the shell's `DB_*` variables. Shell values take precedence over the file. Browser operators use separate application accounts; neither the PostgreSQL owner password nor the PostgreSQL app password is a browser password.
+Use a dedicated database containing only the pilot group's records since this version has no per-row group identifier. Verify the database is installed or upgraded through migration 025 and that the application grants are in place. Configure the non-owner PostgreSQL application login in `backend/.env` or the shell's `DB_*` variables. Shell values take precedence over the file. Browser operators use separate application accounts; neither the PostgreSQL owner password nor the PostgreSQL app password is a browser password.
 
 On first launch after installing migration 020, use your existing private accounts file to preserve usernames and passwords. For a new group, generate a hash for at least the first steward (input is hidden) and a random signing key:
 
@@ -187,3 +187,9 @@ The script refuses other database names and non-owners. It checks migration mark
 [Migration 022](../database/migrations/022_account_header.sql) adds message read state and profile pictures. Upload, replace, or remove a picture under **Account**. The server crops the center, strips metadata, and stores a 128-pixel PNG in PostgreSQL. The header uses initials if no picture is set; pictures are served only to their signed-in owners. Existing messages start unread because earlier releases did not track message reads.
 
 [Migration 023](../database/migrations/023_conversation_controls.sql) adds conversation mute, block, and message reports. For the separate Windows production installer and launch steps, see [deployment](deployment.md).
+
+## Member profiles (Phase 2)
+
+Open **Account → Edit your member profile**. All fields are optional; only individually checked fields are shown to signed-in members. You can uncheck a field or clear its value at any time. Use an approximate area, never a residential address. The weekday choices and current availability are descriptive only; they do not schedule or match requests. Mutual aid categories are self-described preferences in this increment; the Divlab category vocabulary is planned separately. Keep self-reported skills in **Skill Share**. Profiles do not certify competencies or authorize land use.
+
+Acceptance: an account can edit only its own profile; a signed-out user cannot see it; a signed-in viewer sees only explicitly shared fields; an unchecked field is private again on the next read. There is no background location collection or public profile index. For database upgrades, see [versioned migrations](migrations.md).

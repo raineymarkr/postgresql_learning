@@ -2,6 +2,8 @@
 
 **Historical baseline, not a current setup guide.** This records the initial repository and database audit before implementation. For the current application and migration status, see the [roadmap](roadmap.md); for commands, see [local development](development.md).
 
+For a current comparison with the organizer proposal, see the [Phase 2 traceability matrix](requirements-traceability.md). Do not use the historical catalog findings below to infer current production state.
+
 Audit date: 2026-12-13. Scope: the repository, local stakeholder references, and read-only metadata from the PostgreSQL connection configured for the backend. No application writes, deployment changes, or database migrations were performed during the audit.
 
 ## Repository and stakeholder context

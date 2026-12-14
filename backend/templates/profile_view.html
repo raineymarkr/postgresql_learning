@@ -1,0 +1,19 @@
+{% extends "account_layout.html" %}
+{% block title %}Member profile{% endblock %}
+{% block content %}
+<h1>{{ profile.display_name or profile.username }}</h1>
+{% if profile.display_name %}<p>{{ profile.username }}</p>{% endif %}
+{% if profile.username == g.account.username %}<p>This is your own view. <a href="{{ url_for('edit_profile') }}">Edit your profile and sharing settings</a>.</p>{% endif %}
+<dl class="panel">
+{% for field in fields if field != 'display_name' and field in profile and profile[field] is not none and profile[field] != '' %}
+  <dt>{{ field.replace('_', ' ')|capitalize }}</dt>
+  <dd class="sheet-notes">{% if field == 'availability_days' %}{% for day in profile[field] %}{{ days[day - 1] }}{{ ', ' if not loop.last }}{% else %}Not specified{% endfor %}
+  {% elif field == 'travel_miles' %}{{ profile[field] }} miles
+  {% elif field == 'available' %}{{ 'Available now' if profile[field] else 'Not available now' }}
+  {% else %}{{ profile[field] }}{% endif %}</dd>
+{% else %}
+  <dt>Profile</dt><dd>No additional profile details to show.</dd>
+{% endfor %}
+</dl>
+<p><a href="{{ url_for('skill_share') }}">Browse self-reported skills in Skill Share</a></p>
+{% endblock %}

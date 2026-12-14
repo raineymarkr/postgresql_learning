@@ -2,6 +2,7 @@
 {% block title %}Your account{% endblock %}
 {% block content %}
   <h1>Your account</h1>
+  <p><a href="{{ url_for('edit_profile') }}">Edit your member profile</a></p>
   <p>Signed in as <strong>{{ g.account.username }}</strong> ({{ g.account.role }}).</p>
   {% if g.account.role == 'steward' %}
   <p><a href="{{ url_for('manage_accounts') }}">Manage accounts and invites</a></p>

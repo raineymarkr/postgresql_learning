@@ -119,6 +119,10 @@ DO $$ BEGIN RAISE EXCEPTION 'Migration markers are out of order; inspect the sch
 \ir migrations/023_conversation_controls.sql
 \endif
 
-\ir permissions/dev.sql
 SELECT pg_advisory_unlock(601597404240015);
-\echo Development upgrade through migration 023 completed successfully.
+\set target_db seedbank_dev
+\set adopt_023 1
+\ir migrate.sql
+\unset adopt_023
+\ir permissions/dev.sql
+\echo Development upgrade through migration 025 completed successfully.

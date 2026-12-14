@@ -67,6 +67,23 @@ def check_browser_intake(connection_options: dict, passwords: dict) -> None:
 
             member = app.test_client()
             sign_in(member, "member")
+            assert visitor.get("/members/member").location == "/login"
+            assert member.get("/account/profile").status_code == 200
+            profile = {"csrf": token(member), "display_name": "Community Gardener",
+                       "operating_area": "Private coarse district", "travel_miles": "0",
+                       "availability_days": ["1", "7"], "available": "on", "public_fields": ["display_name"]}
+            assert member.post("/account/profile", data={**profile, "csrf": "wrong"}).status_code == 400
+            assert member.post("/account/profile", data={**profile, "travel_miles": "-1"}).status_code == 400
+            assert member.post("/account/profile", data=profile).status_code == 303
+            other = app.test_client()
+            sign_in(other, "neighbor")
+            shared = other.get("/members/member")
+            assert b"Community Gardener" in shared.data and b"Private coarse district" not in shared.data
+            assert b"Private coarse district" in member.get("/members/member").data
+            assert other.post("/members/member", data={"csrf": token(other)}).status_code == 405
+            assert other.get("/members/no-such-account").status_code == 404
+            assert member.post("/account/profile", data={**profile, "public_fields": []}).status_code == 303
+            assert b"Community Gardener" not in other.get("/members/member").data
             assert b"Your workspace" in member.get("/").data
             assert b'aria-label="Account"' in member.get("/").data
             assert b'>ME</span>' in member.get("/").data

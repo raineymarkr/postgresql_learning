@@ -18,6 +18,7 @@ from tracking import COLUMNS, MEMBER_COLUMNS, list_gardens, read_tracking_sheet,
 from tool_library import ToolUnavailable, catalog, checkout_tool, clear_damage_hold, register_tool, return_tool
 from divlab import WILLINGNESS, assign_offer, close_request, offer_help, post_request, request_board
 from skill_share import hide_entry, list_entries, save_entry
+from profiles import DAYS, FIELDS, TEXT_LIMITS, read_profile, save_profile
 from accounts import (
     bootstrap_accounts, change_password, find_account, issue_invite, issue_recovery,
     list_accounts, recover_password, register_account, set_access,
@@ -266,6 +267,34 @@ def create_app(*, production_host: str | None = None, mount: str = "") -> Flask:
             flash("Account created. Sign in with your new username and password.")
             return redirect(url_for("login"), 303)
         return page("registration.html")
+
+    @app.route("/account/profile", methods=["GET", "POST"])
+    def edit_profile():
+        if not g.account:
+            return redirect(url_for("login"), 303)
+        username = g.account["username"]
+        error = None
+        if request.method == "POST":
+            try:
+                save_profile(g.account, request.form)
+            except ValueError as exc:
+                error = str(exc)
+            except PermissionError:
+                abort(403)
+            else:
+                flash("Profile saved.")
+                return redirect(url_for("edit_profile"), 303)
+        return page("profile_edit.html", authenticated=True, profile=read_profile(username, username),
+                    fields=FIELDS, text_limits=TEXT_LIMITS, days=DAYS, error=error), 400 if error else 200
+
+    @app.get("/members/<username>")
+    def member_profile(username):
+        if not g.account:
+            return redirect(url_for("login"), 303)
+        profile = read_profile(username, g.account["username"])
+        if profile is None:
+            abort(404)
+        return page("profile_view.html", authenticated=True, profile=profile, fields=FIELDS, days=DAYS)
 
     @app.route("/account", methods=["GET", "POST"])
     def account_settings():
