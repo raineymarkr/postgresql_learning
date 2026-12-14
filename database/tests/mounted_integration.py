@@ -186,6 +186,30 @@ def check_requests(port, upstream, passwords, Image, BytesIO, host, mount, mode)
     status, header, _ = request(profile_path, {"csrf": csrf(profile), "display_name": display_name})
     assert status == 303 and header["Location"] == profile_path
     assert display_name.encode() in request(mount + "/members/steward")[2]
+    board_path = mount + "/divlab"
+    board = request(board_path)[2]
+    assert b'name="divlab_topics"' in board
+    assert b"Broad service areas" in board
+    status, header, _ = request(board_path, {
+        "csrf": csrf(board), "action": "post", "title": f"{mode} parent", "description": "Fixture",
+    })
+    assert status == 303
+    parent_id = header["Location"].split("#request-")[1]
+    follow_up = request(f"{board_path}?follow_up={parent_id}")[2]
+    assert f'action="{board_path}"'.encode() in follow_up
+    status, header, _ = request(board_path, {
+        "csrf": csrf(follow_up), "action": "post", "parent_request_id": parent_id,
+        "title": f"{mode} follow-up", "description": "Fixture",
+    })
+    assert status == 303 and header["Location"].startswith(board_path + "#request-")
+    assert f'href="{board_path}#request-{parent_id}">{mode} parent</a>'.encode() in request(board_path)[2]
+    projects_path = mount + "/projects"
+    listing = request(projects_path)[2]
+    status, header, _ = request(projects_path, {
+        "csrf": csrf(listing), "title": f"{mode} project", "description": "Private fixture",
+    })
+    assert status == 303 and header["Location"].startswith(projects_path + "/")
+    assert b"Private fixture" in request(header["Location"])[2]
     assert f'action="{mount}/logout"'.encode() in account and f'action="{mount}/account/avatar"'.encode() in account
     accounts = request(mount + "/accounts")[2]
     invite = request(mount + "/accounts", {"csrf": csrf(accounts), "action": "invite"})[2]

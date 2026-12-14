@@ -1,0 +1,134 @@
+{% extends "account_layout.html" %}
+{% block title %}{{ project.title }}{% endblock %}
+{% macro unlink(action, id) %}
+{% if project.owner == g.account.username and not project.archived_at %}
+<form method="post" class="d-inline">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="target" value="{{ id }}">
+  <button class="secondary" name="action" value="{{ action }}">Remove link</button>
+</form>
+{% endif %}
+{% endmacro %}
+{% macro post_text(post) %}
+  <p><strong>{{ post.author }}</strong> · <time datetime="{{ post.created_at.isoformat() }}">{{ post.created_at.strftime('%Y-%m-%d %H:%M %Z') }}</time></p>
+  <p class="sheet-notes">{{ 'Post redacted.' if post.redacted_at else post.body }}</p>
+  {% if not post.redacted_at and (post.author == g.account.username or project.owner == g.account.username) %}
+  <form method="post" class="mb-2">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="target" value="{{ post.id }}">
+    <button class="secondary" name="action" value="redact">Redact post</button>
+  </form>
+  {% endif %}
+{% endmacro %}
+{% block content %}
+<p><a href="{{ url_for('project_index') }}">All your projects</a></p>
+<h1>{{ project.title }}</h1>
+<p class="sheet-notes">{{ project.description }}</p>
+{% if project.archived_at %}<p>Archived. New posts and links are disabled. The owner can still revoke access.</p>{% endif %}
+<details class="panel">
+  <summary>Project notification settings</summary>
+  <form method="post" class="notification-preferences">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label><input type="checkbox" name="notify_updates"{% if project.notify_updates %} checked{% endif %}> New project updates</label>
+    <label><input type="checkbox" name="notify_replies"{% if project.notify_replies %} checked{% endif %}> Replies to my updates</label>
+    <button name="action" value="notification_preferences">Save project notification settings</button>
+  </form>
+</details>
+<section class="panel">
+  <h2>Members</h2>
+  <ul>
+  {% for member in project.members %}
+  <li>{{ member.username }}{% if member.username == project.owner %} (owner){% endif %}
+    {% if project.owner == g.account.username and member.username != project.owner %}
+    <form method="post" class="d-inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="target" value="{{ member.username }}">
+      <button class="secondary" name="action" value="remove_member">Remove {{ member.username }}</button>
+    </form>
+    {% endif %}
+  </li>
+  {% endfor %}
+  </ul>
+  {% if project.owner == g.account.username and not project.archived_at %}
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Username to grant access <input name="target" required></label>
+    <button name="action" value="add_member">Add member</button>
+  </form>
+  {% endif %}
+</section>
+<section class="panel">
+  <h2>Related Divlab requests</h2>
+  <ul>
+  {% for item in project.requests %}
+    <li><a href="{{ url_for('divlab', _anchor='request-' ~ item.id) }}">{{ item.title }}</a></li>
+  {% else %}<li>No linked requests.</li>{% endfor %}
+  </ul>
+  {% if project.owner == g.account.username and not project.archived_at %}
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Divlab request number <input type="number" name="target" min="1" required></label>
+    <button name="action" value="link_request">Link request</button>
+  </form>
+  {% endif %}
+</section>
+<section class="panel">
+  <h2>Seed lots and tools</h2>
+  <ul>
+  {% for lot in project.seed_lots %}
+    <li><a href="{{ url_for('lot_history', lot_id=lot.id) }}">Lot #{{ lot.id }} · {{ lot.scientific_name }}</a>{{ unlink('unlink_seed_lot', lot.id) }}</li>
+  {% endfor %}
+  {% for tool in project.tools %}
+    <li><a href="{{ url_for('tools', query=tool.tag, _anchor='tool-' ~ tool.id) }}">{{ tool.name }} · {{ tool.tag }}</a>{{ unlink('unlink_tool', tool.id) }}</li>
+  {% endfor %}
+  {% if not project.seed_lots and not project.tools %}<li>No linked lots or tools.</li>{% endif %}
+  </ul>
+  {% if project.owner == g.account.username and not project.archived_at %}
+  <form method="post" class="mb-2">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Seed lot number <input type="number" name="target" min="1" required></label>
+    <button name="action" value="link_seed_lot">Link seed lot</button>
+  </form>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Tool number <input type="number" name="target" min="1" required></label>
+    <button name="action" value="link_tool">Link tool</button>
+  </form>
+  {% endif %}
+</section>
+<h2>Updates</h2>
+{% if not project.archived_at %}
+<form method="post" class="panel">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Update <textarea name="body" maxlength="2000" required></textarea></label>
+  <button name="action" value="post">Post update</button>
+</form>
+{% endif %}
+{% for update in updates %}
+<article class="panel" id="post-{{ update.id }}">
+  {{ post_text(update) }}
+  {% if replies.get(update.id) %}
+  <section class="ms-3" aria-label="Replies">
+    {% for reply in replies[update.id] %}<div id="post-{{ reply.id }}">{{ post_text(reply) }}</div>{% endfor %}
+  </section>
+  {% endif %}
+  {% if not project.archived_at %}
+  <details>
+    <summary>Reply</summary>
+    <form method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="target" value="{{ update.id }}">
+      <label>Reply <textarea name="body" maxlength="2000" required></textarea></label>
+      <button name="action" value="post">Post reply</button>
+    </form>
+  </details>
+  {% endif %}
+</article>
+{% endfor %}
+{% if project.owner == g.account.username and not project.archived_at %}
+<form method="post" class="mt-3">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="secondary" name="action" value="archive">Archive project</button>
+</form>
+{% endif %}
+{% endblock %}

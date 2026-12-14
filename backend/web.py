@@ -6,6 +6,9 @@ import secrets
 from uuid import UUID, uuid4
 
 from flask import Flask, Response, abort, flash, g, redirect, render_template, request, session, url_for
+from projects import change_project, create_project, list_projects, read_project
+from report_backs import change_report, read_report
+from divlab_topics import add_topic, list_topics
 from psycopg import Error, errors
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -16,10 +19,14 @@ from propagation import record_outcome, start_batch
 from planting import record_observation
 from tracking import COLUMNS, MEMBER_COLUMNS, list_gardens, read_tracking_sheet, save_garden, sheet_csv, update_lot_tracking
 from tool_library import ToolUnavailable, catalog, checkout_tool, clear_damage_hold, register_tool, return_tool
-from divlab import WILLINGNESS, assign_offer, close_request, offer_help, post_request, request_board
+from divlab import (
+    PARTICIPATION, TRANSITIONS, WILLINGNESS, add_category, assign_offer, categories,
+    close_request, offer_help, post_request, request_board, request_heading, request_more_help, respond_to_offer,
+)
 from skill_share import hide_entry, list_entries, save_entry
 from profiles import DAYS, FIELDS, TEXT_LIMITS, read_profile, save_profile
 from accounts import (
+    REGISTRATION_PASSWORD_MINIMUM,
     bootstrap_accounts, change_password, find_account, issue_invite, issue_recovery,
     list_accounts, recover_password, register_account, set_access,
 )
@@ -263,10 +270,11 @@ def create_app(*, production_host: str | None = None, mount: str = "") -> Flask:
                 register_account(form.get("invite", ""), form.get("username", ""),
                                  form.get("password", ""), form.get("confirmation", ""))
             except ValueError as error:
-                return page("registration.html", error=str(error), username=form.get("username", "")), 400
+                return page("registration.html", error=str(error), username=form.get("username", ""),
+                            password_minimum=REGISTRATION_PASSWORD_MINIMUM), 400
             flash("Account created. Sign in with your new username and password.")
             return redirect(url_for("login"), 303)
-        return page("registration.html")
+        return page("registration.html", password_minimum=REGISTRATION_PASSWORD_MINIMUM)
 
     @app.route("/account/profile", methods=["GET", "POST"])
     def edit_profile():
@@ -304,7 +312,13 @@ def create_app(*, production_host: str | None = None, mount: str = "") -> Flask:
         if request.method == "POST":
             form = request.form
             if form.get("action") == "preferences":
-                save_preferences(g.account["username"], "messages" in form, "divlab" in form)
+                try:
+                    save_preferences(g.account["username"], "messages" in form, "divlab" in form,
+                                     updates="divlab_updates" in form, reports="divlab_reports" in form,
+                                     categories=form.getlist("divlab_categories"), topics=form.getlist("divlab_topics"))
+                except ValueError as exc:
+                    return page("account.html", authenticated=True, error=str(exc),
+                                prefs=preferences(g.account["username"])), 400
                 flash("Notification preferences saved.")
                 return redirect(url_for("account_settings", _anchor="notification-settings"), 303)
             try:
@@ -380,25 +394,122 @@ def create_app(*, production_host: str | None = None, mount: str = "") -> Flask:
         return page("manage_accounts.html", authenticated=True, accounts=list_accounts(),
                     error=error, code=code, recovery_code=recovery_code, recipient=recipient), 400 if error else 200
 
+    @app.route("/divlab/<int:request_id>/report", methods=["GET", "POST"])
+    def divlab_report(request_id):
+        if not g.account:
+            return redirect(url_for("login"), 303)
+        username = g.account["username"]
+        report = read_report(request_id, username)
+        if not report:
+            abort(404)
+        error = None
+        if request.method == "POST":
+            try:
+                change_report(request_id, username, request.form.get("action", ""),
+                              request.form.get("body", ""), request.form.get("audience", "participants"))
+            except PermissionError:
+                abort(403)
+            except ValueError as exc:
+                error = str(exc)
+            else:
+                return redirect(url_for("divlab_report", request_id=request_id), 303)
+        return page("report_back.html", authenticated=True, report=report, error=error), 400 if error else 200
+
+    @app.route("/projects", methods=["GET", "POST"])
+    def project_index():
+        if not g.account:
+            return redirect(url_for("login"), 303)
+        username = g.account["username"]
+        error = None
+        if request.method == "POST":
+            try:
+                project_id = create_project(username, request.form.get("title", ""), request.form.get("description", ""))
+            except ValueError as exc:
+                error = str(exc)
+            else:
+                return redirect(url_for("project_detail", project_id=project_id), 303)
+        return page("projects.html", authenticated=True, projects=list_projects(username), error=error), 400 if error else 200
+
+    @app.route("/projects/<int:project_id>", methods=["GET", "POST"])
+    def project_detail(project_id):
+        if not g.account:
+            return redirect(url_for("login"), 303)
+        username = g.account["username"]
+        if not 1 <= project_id <= 2**63 - 1:
+            abort(404)
+        error = None
+        if request.method == "POST":
+            form = request.form
+            action = form.get("action", "")
+            try:
+                target = form.get("target", "").strip()
+                if action in {"redact", "link_request", "link_seed_lot", "link_tool", "unlink_seed_lot", "unlink_tool"} or (
+                    action == "post" and target
+                ):
+                    target = _record_id(target)
+                if not change_project(project_id, username, action, target=target or None, body=form.get("body", ""),
+                                      updates="notify_updates" in form, replies="notify_replies" in form):
+                    abort(404)
+            except PermissionError:
+                abort(403)
+            except ValueError as exc:
+                error = str(exc)
+            else:
+                return redirect(url_for("project_detail", project_id=project_id), 303)
+        project = read_project(project_id, username)
+        if not project:
+            abort(404)
+        replies = {}
+        updates = []
+        for post in project["posts"]:
+            if post["parent_id"] is None:
+                updates.append(post)
+            else:
+                replies.setdefault(post["parent_id"], []).append(post)
+        return page("project.html", authenticated=True, project=project, updates=updates,
+                    replies=replies, error=error), 400 if error else 200
+
     @app.route("/divlab", methods=["GET", "POST"])
     def divlab():
         username = session.get("username")
         if not g.account:
             return redirect(url_for("login"), 303)
         error, status = None, 200
+        parent = None
         if request.method == "POST":
             form = request.form
             action = form.get("action")
             try:
                 if action == "post":
+                    raw_parent = form.get("parent_request_id", "")
+                    if raw_parent:
+                        parent = request_heading(_record_id(raw_parent))
+                        if parent is None:
+                            abort(404, "The original request does not exist.")
                     last_day = form.get("closes_on", "").strip()
                     try:
                         closes_on = date.fromisoformat(last_day) if last_day else None
                     except ValueError:
                         raise ValueError("Enter a valid last day to offer help.") from None
-                    post_request(username, form.get("title", ""), form.get("description", ""),
-                                 form.get("area", ""), closes_on)
-                    message = "Request posted."
+                    posted_id = post_request(username, form.get("title", ""), form.get("description", ""),
+                                 form.get("area", ""), closes_on, tags=form.getlist("categories"),
+                                 expires=form.get("expires", ""), desired=form.get("desired", ""),
+                                 urgency=form.get("urgency", "normal"), limit=form.get("participant_limit", ""),
+                                 exchange=form.get("exchange_details", ""),
+                                 parent_request_id=parent["id"] if parent else None,
+                                 topics=form.getlist("divlab_topics"))
+                    flash("Follow-up posted." if parent else "Request posted.")
+                    return redirect(url_for("divlab", _anchor=f"request-{posted_id}"), 303)
+                elif action == "add_category":
+                    if g.account["role"] != "steward":
+                        abort(403)
+                    add_category(form.get("category_name", ""))
+                    message = "Category added."
+                elif action == "add_topic":
+                    if g.account["role"] != "steward":
+                        abort(403)
+                    add_topic(form.get("kind", ""), form.get("topic_name", ""))
+                    message = "Notification topic added."
                 elif action == "offer":
                     if not offer_help(_record_id(form.get("request_id", "")), username, form.get("willingness", "")):
                         abort(409, "You cannot offer help on this request.")
@@ -407,7 +518,16 @@ def create_app(*, production_host: str | None = None, mount: str = "") -> Flask:
                     if not assign_offer(_record_id(form.get("request_id", "")),
                                         _record_id(form.get("offer_id", "")), username):
                         abort(404)
-                    message = "Volunteer selected."
+                    message = "Invitation sent. The volunteer must confirm."
+                elif action in TRANSITIONS:
+                    if not respond_to_offer(_record_id(form.get("request_id", "")), username,
+                                            action, form.get("completion_note", "")):
+                        abort(409, "That participation change is not available.")
+                    message = "Participation updated."
+                elif action == "more_help":
+                    if not request_more_help(_record_id(form.get("request_id", "")), username):
+                        abort(409, "This request cannot add another place.")
+                    message = "One more volunteer place is available."
                 elif action == "close":
                     if not close_request(_record_id(form.get("request_id", "")), username, form.get("report_back", "")):
                         abort(404)
@@ -422,11 +542,24 @@ def create_app(*, production_host: str | None = None, mount: str = "") -> Flask:
                 flash(message)
                 return redirect(url_for("divlab"), 303)
         try:
-            requests = request_board(username)
+            if request.method == "GET" and request.args.get("follow_up"):
+                try:
+                    parent = request_heading(_record_id(request.args["follow_up"]))
+                except ValueError:
+                    abort(404)
+                if parent is None:
+                    abort(404)
+            available_categories = categories()
+            selected_category = request.args.get("category", "")
+            if selected_category and selected_category not in available_categories:
+                abort(400, "Choose a category from the list.")
+            requests = request_board(username, selected_category)
         except Error:
             abort(503, "Divlab is unavailable. Check that the development database is upgraded.")
         return page("divlab.html", authenticated=True, requests=requests,
-                    willingness=WILLINGNESS, error=error), status
+                    willingness=WILLINGNESS, error=error, categories=available_categories,
+                    selected_category=selected_category, participation=PARTICIPATION, parent=parent,
+                    topics=list_topics()), status
 
     @app.route("/skill-share", methods=["GET", "POST"])
     def skill_share():

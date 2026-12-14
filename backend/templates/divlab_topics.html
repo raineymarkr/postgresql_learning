@@ -1,0 +1,10 @@
+{% macro topic_checkboxes(topics, followed=[]) %}
+{% for kind, legend in [('skill', 'Skills'), ('area', 'Broad service areas')] %}
+<fieldset class="notification-preferences mb-3">
+  <legend>{{ legend }}</legend>
+  {% for topic in topics if topic.kind == kind %}
+  <label><input type="checkbox" name="divlab_topics" value="{{ topic.id }}"{% if topic.id in followed %} checked{% endif %}> {{ topic.name }}</label>
+  {% endfor %}
+</fieldset>
+{% endfor %}
+{% endmacro %}

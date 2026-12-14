@@ -16,8 +16,19 @@
         <li>
           {% if alert.kind == 'message' %}
           <a href="{{ url_for('messages', **{'with': alert.sender}) }}">Message from {{ alert.sender }}</a>
+          {% elif alert.project_id %}
+          <a href="{{ url_for('project_detail', project_id=alert.project_id, _anchor='post-' ~ alert.project_post_id) }}">{{
+            'New project update' if alert.kind == 'project_update' else 'Reply to your project update'
+          }}</a>
+          <p>{{ alert.explanation }}</p>
+          {% elif alert.divlab_request_id %}
+          <a href="{{ url_for('divlab', _anchor='request-' ~ alert.divlab_request_id) }}">{{
+            {'divlab_category': 'New Divlab request', 'divlab_update': 'Divlab request needs more help',
+             'divlab_report': 'Divlab Report Back published'}[alert.kind]
+          }}</a>
+          <p>{{ alert.explanation }}</p>
           {% else %}
-          <a href="{{ url_for('divlab') }}">Your offer was selected in Divlab</a>
+          <a href="{{ url_for('divlab') }}">You have a Divlab invitation</a>
           {% endif %}
           <time datetime="{{ alert.created_at.isoformat() }}">{{ alert.created_at.strftime('%b %d, %Y · %H:%M %Z') }}</time>
           {% if not alert.read_at %}

@@ -83,7 +83,7 @@ The isolated test runner also exercises the CLI with real PostgreSQL logins, inc
 
 ## Connect the browser to a persistent development database
 
-Use a dedicated database containing only the pilot group's records since this version has no per-row group identifier. Verify the database is installed or upgraded through migration 025 and that the application grants are in place. Configure the non-owner PostgreSQL application login in `backend/.env` or the shell's `DB_*` variables. Shell values take precedence over the file. Browser operators use separate application accounts; neither the PostgreSQL owner password nor the PostgreSQL app password is a browser password.
+Use a dedicated database containing only the pilot group's records since this version has no per-row group identifier. Verify the database is installed or upgraded through migration 034 and that the application grants are in place. Configure the non-owner PostgreSQL application login in `backend/.env` or the shell's `DB_*` variables. Shell values take precedence over the file. Browser operators use separate application accounts; neither the PostgreSQL owner password nor the PostgreSQL app password is a browser password.
 
 On first launch after installing migration 020, use your existing private accounts file to preserve usernames and passwords. For a new group, generate a hash for at least the first steward (input is hidden) and a random signing key:
 
@@ -118,6 +118,8 @@ try {
 Open [local intake](http://127.0.0.1:5000) once Flask reports that it is running. This is the persistent development app, not the random-port sample preview. Sign in with a username from the account mapping and the original password used to create its hash, not the hash itself. If port 5000 is in use, add `--port 5001` and open that address instead. The HTTP option is for loopback development only. Do not expose the app publicly: there is no deployment setup, login throttling, or multi-group isolation. Rotate the signing key to invalidate all browser sessions after a signing-key incident.
 
 ### Register and manage accounts
+
+Invite-based registration requires at least seven characters. Password changes and recovery still require at least 12.
 
 Open **Account ? Manage accounts and invites** as a steward. Create an invite, then send its code and the registration page link privately. The code is displayed once, works once, and expires after seven days. A new account always starts as a member; no email address is collected. Invite creation and the final enabled steward are protected server-side. A used invite cannot be replayed because registration and invite redemption commit together.
 
@@ -193,3 +195,94 @@ The script refuses other database names and non-owners. It checks migration mark
 Open **Account → Edit your member profile**. All fields are optional; only individually checked fields are shown to signed-in members. You can uncheck a field or clear its value at any time. Use an approximate area, never a residential address. The weekday choices and current availability are descriptive only; they do not schedule or match requests. Mutual aid categories are self-described preferences in this increment; the Divlab category vocabulary is planned separately. Keep self-reported skills in **Skill Share**. Profiles do not certify competencies or authorize land use.
 
 Acceptance: an account can edit only its own profile; a signed-out user cannot see it; a signed-in viewer sees only explicitly shared fields; an unchecked field is private again on the next read. There is no background location collection or public profile index. For database upgrades, see [versioned migrations](migrations.md).
+
+## Divlab categories and timing
+
+Choose up to five categories when posting, or leave the request unclassified. The board filters by one category at a time. Stewards can add categories; existing names are preserved as stable references for future subscriptions. Only enter a general area, not an address.
+
+Offer deadlines and desired completion use Central time. Ambiguous or skipped times during daylight-saving changes are rejected; choose a nearby unambiguous time. Existing last-day deadlines still work. A precise deadline prevents new offers and volunteer selection once reached. The desired completion is informational. Requests distinguish Open, Expired, Assigned, and Closed based on existing request data.
+
+Urgency, participation limits, and optional compensation or exchange details appear on the board. No payments are processed.
+
+### Coordinate volunteers
+
+Requesters can invite people who have offered to help, up to the request's
+participation limit (one when unspecified). An invitation reserves a place
+but does not confirm participation. Volunteers accept or decline their own
+invitations. Declining or withdrawing frees a place; completed work counts
+toward the original capacity. Requesters can open another place before the
+offer deadline. After the deadline, no new offers or invitations are allowed,
+but existing invitees can still respond until the request is closed.
+
+An accepted volunteer can record completion and an optional note. Only that
+volunteer and the requester see the individual note. The requester closes the
+overall request with the existing Report Back. Closing ends the participation
+workflow without changing individual outcomes. Existing legacy selections are
+kept as historical evidence and are not treated as acceptance.
+
+Acceptance: members cannot change another volunteer's state. Competing
+invitations serialize on the request row and cannot oversubscribe it. After
+closing, no member can change participation on that request.
+
+### Follow Divlab requests
+
+Open **Account → Notification settings**. You can follow up to 20 categories
+and separately opt in to more-help updates or Report Backs on requests you
+offered to help with. These new preferences default to off; invitations are
+still a separate setting. A request matching several followed categories
+sends one alert listing the matches. Repeated requests for more help send at
+most one update per person per request. Declining or withdrawing stops new
+participant updates and Report Back alerts for that request. Turning off a
+setting affects future alerts, not inbox history.
+
+Alerts link to the request and explain why they appeared. They do not use
+private profile details, message contents, or locations to infer interests.
+Members may also explicitly follow up to 20 skill and broad service-area topics. Post authors may tag a request with up to ten of those topics. Matching is exact against the selected vocabulary; it does not use profile text, Skill Share listings, addresses, travel radius or coordinates. Stewards maintain the topic vocabulary. A match across skills, areas and categories still produces one alert with all matching reasons.
+
+### Post a Divlab follow-up
+
+On any request card, choose **Post a follow-up**. The form identifies the
+original request. Enter the new task's own details, categories, deadlines, and
+capacity. The original card lists follow-ups, and each follow-up links back.
+The links clear any category filter so the target card remains reachable.
+
+Any signed-in member can start a follow-up, including to a closed request.
+Follow-ups are visible on the same member board; they have their own offers,
+participants, status, and Report Back. Changes and closure do not propagate.
+This workflow does not reparent or link two already-posted requests, and a
+link is not permission to manage the original request.
+
+### Collaborative Report Backs
+
+Open **Read or contribute to the Report Back** on a closed request. The
+requester and volunteers who accepted or completed can each write or correct
+one contribution. **Participants only** is the default; explicitly choose
+**Signed-in members** to share more widely. The original closing summary
+remains visible to signed-in members; the requester can redact it.
+
+Redaction removes narrative from current records but preserves author,
+timestamps, and participation history. The author can later publish new
+text. Copies in prior exports or backups are not erased.
+
+### Private projects
+
+Open **Projects** to create a private workspace. The owner can grant or revoke
+access by username and link an existing Divlab request by its number (visible
+in the request link's `#request-N` fragment). A linked Divlab request keeps its
+member-board visibility; project discussions stay private. Members can post
+updates and reply directly to an update. The author or project owner can
+redact a post; the thread and attribution remain. Archiving stops new
+discussion and links, but still permits redaction and access revocation.
+
+Project membership does not grant participation in a linked request.
+**Project notification settings** lets each member opt into new updates,
+replies to their own updates, or both. Both start off. Alerts link to the
+post but do not copy its text or the project title into the inbox. Removing a
+member clears prior project alerts from their inbox as well as access to the
+project. Redacting a post clears its alerts. Unsubscribing only affects future
+notifications.
+
+Owners can also add or remove links under **Seed lots and tools** using the
+lot number or the tool number shown in the catalog. Links do not transfer
+inventory, check out tools, or grant additional permissions to see the
+underlying records. Threads still support one level of replies.

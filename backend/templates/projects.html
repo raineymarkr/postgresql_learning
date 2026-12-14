@@ -1,0 +1,22 @@
+{% extends "account_layout.html" %}
+{% block title %}Projects{% endblock %}
+{% block content %}
+<h1>Projects</h1>
+<ul>
+{% for project in projects %}
+  <li><a href="{{ url_for('project_detail', project_id=project.id) }}">{{ project.title }}</a>{% if project.archived_at %} (archived){% endif %}</li>
+{% else %}
+  <li>You do not belong to a project yet.</li>
+{% endfor %}
+</ul>
+<section class="panel">
+  <h2>Start a project</h2>
+  <p>Only people you add can view it.</p>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Title <input name="title" maxlength="100" required></label>
+    <label>Description <textarea name="description" maxlength="1000" required></textarea></label>
+    <button>Create project</button>
+  </form>
+</section>
+{% endblock %}

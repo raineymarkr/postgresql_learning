@@ -168,7 +168,10 @@ def rehearse_tracking_sheet(connection_options: dict, output: Path, channel: str
                     offer_dialog = member.get_by_role("dialog", name="Offer help: Label garden tools")
                     offer_dialog.get_by_label("How willing are you to help?").select_option("available")
                     offer_dialog.get_by_role("button", name="Save offer").click()
-                    expect(member.get_by_text("Your offer: Can help", exact=True)).to_be_visible()
+                    garden_request = member.get_by_role("article").filter(
+                        has=member.get_by_role("heading", name="Label garden tools", exact=True),
+                    )
+                    expect(garden_request.get_by_text("Your offer: Can help", exact=True)).to_be_visible()
                     member.get_by_role("link", name="Skill Share").click()
                     member.get_by_role("button", name="Share a skill").click()
                     skill_dialog = member.get_by_role("dialog", name="Share a skill")

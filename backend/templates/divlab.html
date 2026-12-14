@@ -1,3 +1,4 @@
+{% from "divlab_topics.html" import topic_checkboxes %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -14,22 +15,74 @@
     {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
     {% for message in get_flashed_messages() %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
     <div class="inventory-actions">
-      <details class="panel" data-modal data-primary>
-        <summary>Ask for help</summary>
-        <form method="post">
+      <details class="panel" id="post-request"{% if parent %} open{% else %} data-modal data-primary{% endif %}>
+        <summary>{{ 'Post a follow-up' if parent else 'Ask for help' }}</summary>
+        <form method="post" action="{{ url_for('divlab') }}">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <input type="hidden" name="action" value="post">
+          {% if parent %}
+          <input type="hidden" name="parent_request_id" value="{{ parent.id }}">
+          <p>Follow-up to <a href="{{ url_for('divlab', _anchor='request-' ~ parent.id) }}">{{ parent.title }}</a>.</p>
+          <p><a href="{{ url_for('divlab') }}">Cancel follow-up</a></p>
+          {% endif %}
           <label>What needs doing? <input name="title" required maxlength="120"></label>
           <label>Task details <textarea name="description" required maxlength="2000"></textarea></label>
           <label>General area (optional) <input name="area" maxlength="120" placeholder="Neighborhood, not a street address"></label>
-          <label>Last day to offer help (optional) <input name="closes_on" type="date"></label>
-          <button>Post request</button>
+          <fieldset class="notification-preferences mb-3">
+            <legend>Categories (optional, up to five)</legend>
+            {% for category in categories %}
+            <label><input name="categories" type="checkbox" value="{{ category }}"> {{ category }}</label>
+            {% endfor %}
+          </fieldset>
+          <p>Choose up to ten optional notification topics. Use broad service areas only, never addresses.</p>
+          {{ topic_checkboxes(topics) }}
+          <label>Offer deadline (optional, Central time) <input name="expires" type="datetime-local"></label>
+          <label>Desired completion (optional, Central time) <input name="desired" type="datetime-local"></label>
+          <label>Urgency <select name="urgency"><option value="normal">Normal</option><option value="urgent">Urgent</option></select></label>
+          <label>Participation limit (optional) <input name="participant_limit" type="number" min="1" max="100"></label>
+          <label>Compensation or exchange (optional)
+            <textarea name="exchange_details" maxlength="300" placeholder="For example: unpaid, paid, or work for tool access"></textarea>
+          </label>
+          <button>{{ 'Post follow-up' if parent else 'Post request' }}</button>
         </form>
       </details>
+      {% if g.account.role == 'steward' %}
+      <details class="panel" data-modal>
+        <summary>Add Divlab category</summary>
+        <form method="post" action="{{ url_for('divlab') }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="action" value="add_category">
+          <label>Category name <input name="category_name" required maxlength="60"></label>
+          <button>Add category</button>
+        </form>
+      </details>
+      {% endif %}
+      {% if g.account.role == 'steward' %}
+      <details class="panel" data-modal>
+        <summary>Add notification topic</summary>
+        <form method="post" action="{{ url_for('divlab') }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="action" value="add_topic">
+          <label>Topic type <select name="kind"><option value="skill">Skill</option><option value="area">Broad service area</option></select></label>
+          <label>Topic name <input name="topic_name" maxlength="60" required></label>
+          <p>Use a broad skill or service area, not a person's name or address.</p>
+          <button>Add topic</button>
+        </form>
+      </details>
+      {% endif %}
     </div>
+    <form method="get" action="{{ url_for('divlab') }}" class="tracking-filters">
+      <label>Filter by category
+        <select name="category">
+          <option value="">All categories</option>
+          {% for category in categories %}<option{% if category == selected_category %} selected{% endif %}>{{ category }}</option>{% endfor %}
+        </select>
+      </label>
+      <button>Apply filter</button>
+    </form>
     <section class="row g-3 mt-2" aria-label="Help requests">
       {% for entry in requests %}
-      <article class="col-md-6">
+      <article class="col-md-6" id="request-{{ entry.id }}">
         <div class="panel h-100">
           <div class="d-flex justify-content-between align-items-start gap-2">
             <h2 class="h4 mt-0">{{ entry.title }}</h2>
@@ -37,20 +90,52 @@
           </div>
           <p>Posted by {{ entry.requester }}{% if entry.area %} · {{ entry.area }}{% endif %}{% if entry.closes_on %} · Offers through {{ entry.closes_on }}{% endif %}</p>
           <p class="sheet-notes">{{ entry.description }}</p>
-          {% if entry.report_back %}<p class="sheet-notes"><strong>Report back:</strong> {{ entry.report_back }}</p>{% endif %}
+          {% if entry.parent_id %}
+          <p>Follow-up to <a href="{{ url_for('divlab', _anchor='request-' ~ entry.parent_id) }}">{{ entry.parent_title }}</a></p>
+          {% endif %}
+          {% if entry.followups %}
+          <p class="mb-1">Follow-up requests:</p>
+          <ul>
+            {% for child in entry.followups %}
+            <li><a href="{{ url_for('divlab', _anchor='request-' ~ child.id) }}">{{ child.title }}</a></li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+          <p><a href="{{ url_for('divlab', follow_up=entry.id, _anchor='post-request') }}">Post a follow-up<span class="visually-hidden"> to {{ entry.title }}</span></a></p>
+          {% if entry.categories %}<p><strong>Categories:</strong> {{ entry.categories | join(', ') }}</p>{% endif %}
+          {% if entry.skills %}<p><strong>Skills:</strong> {{ entry.skills | join(', ') }}</p>{% endif %}
+          {% if entry.service_areas %}<p><strong>Service areas:</strong> {{ entry.service_areas | join(', ') }}</p>{% endif %}
+          {% if entry.urgency == 'urgent' %}<p><strong>Urgent</strong></p>{% endif %}
+          {% if entry.expires_central %}<p>Offers close {{ entry.expires_central.strftime('%Y-%m-%d at %H:%M') }} Central</p>{% endif %}
+          {% if entry.desired_central %}<p>Desired completion: {{ entry.desired_central.strftime('%Y-%m-%d at %H:%M') }} Central</p>{% endif %}
+          {% if entry.participant_limit %}<p>Participation limit: {{ entry.participant_limit }}</p>{% endif %}
+          <p>{{ entry.confirmed }} confirmed of {{ entry.capacity }} places{% if entry.used > entry.confirmed %} · {{ entry.used - entry.confirmed }} awaiting confirmation{% endif %}</p>
+          {% if entry.exchange_details %}<p class="sheet-notes"><strong>Compensation or exchange:</strong> {{ entry.exchange_details }}</p>{% endif %}
+          {% if entry.report_back %}
+          <p class="sheet-notes"><strong>Report back:</strong> {{ entry.report_back }}</p>
+          <p><a href="{{ url_for('divlab_report', request_id=entry.id) }}">Read or contribute to the Report Back<span class="visually-hidden"> for {{ entry.title }}</span></a></p>
+          {% endif %}
           {% if entry.mine %}
             {% for offer in entry.offers %}
-            <p>{{ offer.volunteer }} · {{ willingness[offer.willingness] }}{% if offer.selected %} · Selected{% endif %}</p>
-            {% if entry.status == 'Open' %}
+            <p>{{ offer.volunteer }} · {{ willingness[offer.willingness] }} · {{ participation[offer.participation] }}{% if offer.legacy_selected %} · Previously selected{% endif %}</p>
+            {% if offer.completion_note %}<p class="sheet-notes">{{ offer.completion_note }}</p>{% endif %}
+            {% if entry.accepting_offers and entry.has_space and offer.participation == 'offered' %}
             <form method="post" class="mb-2">
               <input type="hidden" name="csrf" value="{{ csrf }}">
               <input type="hidden" name="action" value="assign">
               <input type="hidden" name="request_id" value="{{ entry.id }}">
               <input type="hidden" name="offer_id" value="{{ offer.id }}">
-              <button class="secondary">Select {{ offer.volunteer }}</button>
+              <button class="secondary">Invite {{ offer.volunteer }}</button>
             </form>
             {% endif %}
             {% else %}<p>No offers yet.</p>{% endfor %}
+            {% if entry.accepting_offers and entry.capacity < 100 %}
+            <form method="post" class="mb-2">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <input type="hidden" name="request_id" value="{{ entry.id }}">
+              <button class="secondary" name="action" value="more_help">Open one more volunteer place</button>
+            </form>
+            {% endif %}
             {% if entry.status != 'Closed' %}
             <details data-modal>
               <summary>Close request: {{ entry.title }}</summary>
@@ -65,9 +150,35 @@
             {% endif %}
           {% else %}
             {% if entry.offers %}
-              <p>{{ 'You were selected.' if entry.offers[0].selected else 'Your offer: ' ~ willingness[entry.offers[0].willingness] }}</p>
+              {% set own = entry.offers[0] %}
+              <p>Your offer: {{ willingness[own.willingness] }}</p>
+              <p>Participation: {{ participation[own.participation] }}</p>
+              {% if own.completion_note %}<p class="sheet-notes">{{ own.completion_note }}</p>{% endif %}
+              {% if entry.status != 'Closed' and own.participation in ('invited', 'offered', 'accepted') %}
+              <form method="post" class="mb-2">
+                <input type="hidden" name="csrf" value="{{ csrf }}">
+                <input type="hidden" name="request_id" value="{{ entry.id }}">
+                {% if own.participation == 'invited' %}
+                  <button name="action" value="accept">Accept invitation</button>
+                  <button class="secondary" name="action" value="decline">Decline invitation</button>
+                {% else %}
+                  <button class="secondary" name="action" value="withdraw">Withdraw</button>
+                {% endif %}
+              </form>
+              {% endif %}
+              {% if entry.status != 'Closed' and own.participation == 'accepted' %}
+              <details data-modal>
+                <summary>Record completion: {{ entry.title }}</summary>
+                <form method="post">
+                  <input type="hidden" name="csrf" value="{{ csrf }}">
+                  <input type="hidden" name="request_id" value="{{ entry.id }}">
+                  <label>Completion note (optional) <textarea name="completion_note" maxlength="1000"></textarea></label>
+                  <button name="action" value="complete">Mark my work complete</button>
+                </form>
+              </details>
+              {% endif %}
             {% endif %}
-            {% if entry.status == 'Open' %}
+            {% if entry.accepting_offers and (not entry.offers or entry.offers[0].participation == 'offered') %}
             <details data-modal data-primary>
               <summary>{{ 'Update offer' if entry.offers else 'Offer help' }}: {{ entry.title }}</summary>
               <form method="post">

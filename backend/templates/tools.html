@@ -37,7 +37,7 @@
     {% endif %}
     <section aria-label="Tool catalog" class="row g-3 mt-2">
       {% for item in items %}
-      <article class="col-sm-6 col-lg-4">
+      <article class="col-sm-6 col-lg-4" id="tool-{{ item.id }}">
         <div class="panel h-100">
           <div class="d-flex justify-content-between align-items-start gap-2">
             <h2 class="h4 mt-0">{{ item.name }}</h2>
@@ -45,7 +45,7 @@
               {{ 'Awaiting inspection' if item.under_review else ('Checked out' if item.checked_out else 'Available') }}
             </span>
           </div>
-          <p><strong>{{ item.tag }}</strong> · {{ item.storage_location }}</p>
+          <p><strong>{{ item.tag }}</strong> · Tool #{{ item.id }} · {{ item.storage_location }}</p>
           {% if item.borrowed_by_you %}<p>Checked out to you.</p>
           {% elif item.borrower %}<p>Checked out to {{ item.borrower }}.</p>{% endif %}
           {% if item.instructions %}

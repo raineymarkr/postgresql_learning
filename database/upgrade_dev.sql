@@ -125,4 +125,4 @@ SELECT pg_advisory_unlock(601597404240015);
 \ir migrate.sql
 \unset adopt_023
 \ir permissions/dev.sql
-\echo Development upgrade through migration 025 completed successfully.
+\echo Development upgrade through migration 034 completed successfully.

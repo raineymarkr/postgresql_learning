@@ -200,6 +200,16 @@ def main() -> None:
             sql("seedbank_legacy_test", script)
         with psycopg.connect(dbname="seedbank_legacy_test", **options) as conn:
             conn.execute("INSERT INTO sandbox.species (scientific_name) VALUES ('Baseline preservation sentinel')")
+            request_id = conn.execute("""
+                INSERT INTO sandbox.divlab_requests (requester, title, description)
+                VALUES ('requester', 'Legacy request', 'Preserve the original selection') RETURNING id
+            """).fetchone()[0]
+            legacy_offer = conn.execute("""
+                INSERT INTO sandbox.divlab_offers (request_id, volunteer, willingness)
+                VALUES (%s, 'volunteer', 'backup') RETURNING id
+            """, (request_id,)).fetchone()[0]
+            conn.execute("UPDATE sandbox.divlab_requests SET selected_offer_id = %s WHERE id = %s",
+                         (legacy_offer, request_id))
         migrate_path = DATABASE_DIR / "migrate.sql"
         migration_command = ("psql", "-X", "-w", "-h", options["host"], "-p", str(port), "-U", options["user"],
                              "-d", "seedbank_legacy_test", "-f", str(migrate_path))
@@ -210,8 +220,12 @@ def main() -> None:
         run(*migration_command, "-v", "target_db=seedbank_legacy_test", "-v", "adopt_023=1")
         run(*migration_command, "-v", "target_db=seedbank_legacy_test")
         with psycopg.connect(dbname="seedbank_legacy_test", **options) as conn:
-            assert conn.execute("SELECT count(*),max(version),count(*) FILTER (WHERE adopted) FROM sandbox.schema_migrations").fetchone() == (26, 25, 24)
+            assert conn.execute("SELECT count(*),max(version),count(*) FILTER (WHERE adopted) FROM sandbox.schema_migrations").fetchone() == (35, 34, 24)
             assert conn.execute("SELECT scientific_name FROM sandbox.species").fetchone() == ("Baseline preservation sentinel",)
+            assert conn.execute("""
+                SELECT r.selected_offer_id, o.participation, o.willingness
+                FROM sandbox.divlab_requests r JOIN sandbox.divlab_offers o ON o.id = r.selected_offer_id
+            """).fetchone() == (legacy_offer, "invited", "backup")
         print("PASS: versioned adoption on disposable 023 schema, isolated target guard and safe retry", flush=True)
 
         correction_migration = migrations / "011_correction_metadata.sql"

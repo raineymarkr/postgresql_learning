@@ -1,6 +1,7 @@
 """Participant-scoped messages and opt-in delivery of in-app alerts."""
 
 from db import get_connection
+from divlab_topics import validate_topics
 
 
 def notify(conn, recipient, kind, sender=None):
@@ -24,28 +25,122 @@ def notify(conn, recipient, kind, sender=None):
 def preferences(username):
     with get_connection() as conn:
         return conn.execute(
-            "SELECT messages, divlab FROM sandbox.notification_preferences WHERE username = %s",
+            """
+            SELECT coalesce(p.messages, true) AS messages, coalesce(p.divlab, true) AS divlab,
+                   coalesce(p.divlab_updates, false) AS divlab_updates,
+                   coalesce(p.divlab_reports, false) AS divlab_reports,
+                   ARRAY(SELECT name FROM sandbox.divlab_categories ORDER BY lower(name)) AS categories,
+                   ARRAY(SELECT category FROM sandbox.divlab_category_subscriptions
+                         WHERE username = member.username) AS followed_categories,
+                   ARRAY(SELECT topic_id FROM sandbox.divlab_topic_subscriptions
+                         WHERE username = member.username) AS followed_topics,
+                   COALESCE((SELECT jsonb_agg(jsonb_build_object('id', id, 'kind', kind, 'name', name)
+                                             ORDER BY lower(name)) FROM sandbox.divlab_topics), '[]'::jsonb) AS topics
+            FROM (VALUES (%s::text)) member(username)
+            LEFT JOIN sandbox.notification_preferences p USING (username)
+            """,
             (username,),
-        ).fetchone() or {"messages": True, "divlab": True}
+        ).fetchone()
 
 
-def save_preferences(username, messages, divlab):
+def save_preferences(username, messages, divlab, *, updates=False, reports=False, categories=(), topics=()):
+    followed = sorted(set(categories))
+    if len(followed) > 20 or any("\0" in item or len(item) > 60 for item in followed):
+        raise ValueError("Choose at most 20 Divlab categories from the list.")
     with get_connection() as conn:
+        topic_ids = validate_topics(conn, topics, 20)
+        if followed and conn.execute(
+            "SELECT count(*) AS total FROM sandbox.divlab_categories WHERE name = ANY(%s)", (followed,),
+        ).fetchone()["total"] != len(followed):
+            raise ValueError("Choose Divlab categories from the list.")
         conn.execute(
             """
-            INSERT INTO sandbox.notification_preferences (username, messages, divlab) VALUES (%s, %s, %s)
-            ON CONFLICT (username) DO UPDATE SET messages = EXCLUDED.messages, divlab = EXCLUDED.divlab
+            INSERT INTO sandbox.notification_preferences (username, messages, divlab, divlab_updates, divlab_reports)
+            VALUES (%s, %s, %s, %s, %s) ON CONFLICT (username) DO UPDATE SET
+                messages = EXCLUDED.messages, divlab = EXCLUDED.divlab,
+                divlab_updates = EXCLUDED.divlab_updates, divlab_reports = EXCLUDED.divlab_reports
             """,
-            (username, messages, divlab),
+            (username, messages, divlab, updates, reports),
         )
+        conn.execute(
+            "DELETE FROM sandbox.divlab_category_subscriptions WHERE username = %s AND NOT (category = ANY(%s::text[]))",
+            (username, followed),
+        )
+        if followed:
+            conn.execute(
+                """
+                INSERT INTO sandbox.divlab_category_subscriptions (username, category)
+                SELECT %s, unnest(%s::text[]) ON CONFLICT DO NOTHING
+                """, (username, followed),
+            )
+        conn.execute(
+            "DELETE FROM sandbox.divlab_topic_subscriptions WHERE username = %s AND NOT (topic_id = ANY(%s::int[]))",
+            (username, topic_ids),
+        )
+        if topic_ids:
+            conn.execute(
+                """
+                INSERT INTO sandbox.divlab_topic_subscriptions (username, topic_id)
+                SELECT %s, unnest(%s::int[]) ON CONFLICT DO NOTHING
+                """, (username, topic_ids),
+            )
+
+
+def notify_divlab_matches(conn, request_id, requester):
+    conn.execute(
+        """
+        WITH matches AS (
+            SELECT s.username, c.category AS label
+            FROM sandbox.divlab_request_categories c
+            JOIN sandbox.divlab_category_subscriptions s USING (category)
+            WHERE c.request_id = %(id)s
+            UNION ALL
+            SELECT s.username, CASE WHEN t.kind = 'skill' THEN 'Skill: ' ELSE 'Service area: ' END || t.name
+            FROM sandbox.divlab_request_topics r JOIN sandbox.divlab_topics t ON t.id = r.topic_id
+            JOIN sandbox.divlab_topic_subscriptions s ON s.topic_id = t.id
+            WHERE r.request_id = %(id)s
+        )
+        INSERT INTO sandbox.member_notifications (recipient, kind, divlab_request_id, explanation)
+        SELECT m.username, 'divlab_category', %(id)s,
+               'You follow: ' || string_agg(DISTINCT m.label, ', ' ORDER BY m.label)
+        FROM matches m JOIN sandbox.web_accounts a ON a.username = m.username AND a.enabled
+        WHERE m.username <> %(requester)s
+        GROUP BY m.username
+        ON CONFLICT DO NOTHING
+        """, {"id": request_id, "requester": requester},
+    )
+
+
+def notify_divlab_participants(conn, request_id, *, report=False):
+    kind = "divlab_report" if report else "divlab_update"
+    conn.execute(
+        """
+        INSERT INTO sandbox.member_notifications (recipient, kind, divlab_request_id, explanation)
+        SELECT o.volunteer, %s, o.request_id,
+               'You offered help on this request and opted in to ' ||
+               CASE WHEN %s THEN 'Report Backs.' ELSE 'request updates.' END
+        FROM sandbox.divlab_offers o
+        JOIN sandbox.web_accounts a ON a.username = o.volunteer AND a.enabled
+        JOIN sandbox.notification_preferences p ON p.username = o.volunteer
+        WHERE o.request_id = %s AND o.participation NOT IN ('declined', 'withdrawn')
+          AND CASE WHEN %s THEN p.divlab_reports ELSE p.divlab_updates END
+        ON CONFLICT DO NOTHING
+        """, (kind, report, request_id, report),
+    )
 
 
 def notification_feed(username):
     with get_connection() as conn:
         return conn.execute(
             """
-            SELECT id, kind, sender, created_at, read_at FROM sandbox.member_notifications
-            WHERE recipient = %s AND dismissed_at IS NULL ORDER BY id DESC LIMIT 50
+            SELECT id, kind, sender, created_at, read_at, divlab_request_id, explanation, project_id, project_post_id
+            FROM sandbox.member_notifications n
+            WHERE recipient = %s AND dismissed_at IS NULL AND (
+                project_id IS NULL OR EXISTS (
+                    SELECT 1 FROM sandbox.project_members m
+                    WHERE m.project_id = n.project_id AND m.username = n.recipient
+                )
+            ) ORDER BY id DESC LIMIT 50
             """, (username,),
         ).fetchall()
 

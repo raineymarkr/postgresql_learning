@@ -128,11 +128,13 @@ def check_browser_intake(connection_options: dict, passwords: dict) -> None:
             invitation = steward.post("/accounts", data={"csrf": token(steward), "action": "invite"})
             code = re.search(rb'id="invite-code" value="([^"]+)"', invitation.data)[1].decode()
             assert invitation.headers["Cache-Control"] == "no-store"
-            visitor.get("/register")
-            initial_password = "temporary-test-password"
+            assert b'minlength="7"' in visitor.get("/register").data
+            initial_password = "test-07"
             signup = {"csrf": token(visitor), "invite": code, "username": "new-member", "role": "steward",
                       "password": initial_password, "confirmation": initial_password}
             assert visitor.post("/register", data={**signup, "username": "member"}).status_code == 400
+            too_short = visitor.post("/register", data={**signup, "password": "test06", "confirmation": "test06"})
+            assert too_short.status_code == 400 and b"between 7 and 256 characters" in too_short.data
             assert visitor.post("/register", data=signup).location == "/login"
             assert visitor.post("/register", data={**signup, "username": "another-member"}).status_code == 400
             passwords["new-member"] = initial_password
@@ -145,6 +147,10 @@ def check_browser_intake(connection_options: dict, passwords: dict) -> None:
             changed_password = "replacement-test-password"
             password_form = {"csrf": token(new_member), "password": changed_password, "confirmation": changed_password}
             assert new_member.post("/account", data={**password_form, "current_password": "wrong"}).status_code == 400
+            short_change = new_member.post("/account", data={
+                **password_form, "current_password": initial_password, "password": "other07", "confirmation": "other07",
+            })
+            assert short_change.status_code == 400 and b"between 12 and 256 characters" in short_change.data
             assert new_member.post("/account", data={**password_form, "current_password": initial_password}).location == "/login"
             assert other_session.get("/account").location == "/login"
             passwords["new-member"] = changed_password
@@ -175,6 +181,8 @@ def check_browser_intake(connection_options: dict, passwords: dict) -> None:
             assert visitor.post("/recover", data={**reset, "code": obsolete}).status_code == 400
             assert visitor.post("/recover", data={**reset, "username": "member"}).status_code == 400
             assert visitor.post("/recover", data={**reset, "confirmation": "different"}).status_code == 400
+            short_reset = visitor.post("/recover", data={**reset, "password": "other07", "confirmation": "other07"})
+            assert short_reset.status_code == 400 and b"between 12 and 256 characters" in short_reset.data
             assert visitor.post("/recover", data=reset).location == "/login"
             visitor.get("/recover")
             assert visitor.post("/recover", data={**reset, "csrf": token(visitor)}).status_code == 400
@@ -594,6 +602,21 @@ def check_browser_intake(connection_options: dict, passwords: dict) -> None:
                 assert steward.post("/divlab", data={**divlab_post, "closes_on": "2000-01-01"}).status_code == 400
                 assert steward.post("/divlab", data=divlab_post).status_code == 303
                 request_id = owner.execute("SELECT id FROM sandbox.divlab_requests").fetchone()[0]
+                assert visitor.get(f"/divlab?follow_up={request_id}").location == "/login"
+                assert member.get("/divlab?follow_up=9223372036854775807").status_code == 404
+                assert member.get(f"/divlab?follow_up={request_id}").status_code == 200
+                follow_up = {**divlab_post, "title": "Store the sorted packets",
+                             "parent_request_id": request_id, "csrf": token(member)}
+                assert member.post("/divlab", data={**follow_up, "csrf": "invalid"}).status_code == 400
+                assert member.post("/divlab", data={**follow_up, "parent_request_id": 9223372036854775807}).status_code == 404
+                child_response = member.post("/divlab", data=follow_up)
+                child_id = owner.execute(
+                    "SELECT id FROM sandbox.divlab_requests WHERE parent_request_id = %s", (request_id,),
+                ).fetchone()[0]
+                assert child_response.location == f"/divlab#request-{child_id}"
+                board = member.get("/divlab").data
+                assert f'href="/divlab#request-{request_id}">Sort seed packets</a>'.encode() in board
+                assert f'href="/divlab#request-{child_id}">Store the sorted packets</a>'.encode() in board
                 offer = {"action": "offer", "request_id": request_id, "willingness": "eager"}
                 assert steward.post("/divlab", data={**offer, "csrf": token(steward)}).status_code == 409
                 assert member.post("/divlab", data={**offer, "csrf": token(member)}).status_code == 303
@@ -606,8 +629,8 @@ def check_browser_intake(connection_options: dict, passwords: dict) -> None:
                 assert b"Can help" in member.get("/divlab").data
                 member_board = member.get("/divlab").get_data(as_text=True)
                 assert "neighbor · If nobody else can" not in member_board
-                assert "Select neighbor" not in member_board
-                assert b"Select neighbor" in steward.get("/divlab").data
+                assert "Invite neighbor" not in member_board
+                assert b"Invite neighbor" in steward.get("/divlab").data
                 offers = owner.execute(
                     "SELECT volunteer, id FROM sandbox.divlab_offers WHERE request_id = %s", (request_id,),
                 ).fetchall()
@@ -615,17 +638,201 @@ def check_browser_intake(connection_options: dict, passwords: dict) -> None:
                 assignment = {"action": "assign", "request_id": request_id, "offer_id": dict(offers)["member"]}
                 assert neighbor.post("/divlab", data={**assignment, "csrf": token(neighbor)}).status_code == 404
                 assert steward.post("/divlab", data={**assignment, "csrf": token(steward)}).status_code == 303
-                assert b"Your offer was selected in Divlab" in member.get("/notifications").data
-                assert b"Your offer was selected in Divlab" not in neighbor.get("/notifications").data
+                assert b"You have a Divlab invitation" in member.get("/notifications").data
+                assert b"You have a Divlab invitation" not in neighbor.get("/notifications").data
                 assert steward.post("/divlab", data={**assignment, "csrf": token(steward)}).status_code == 404
-                assert b"You were selected." in member.get("/divlab").data
-                assert b"You were selected." not in neighbor.get("/divlab").data
-                assert neighbor.post("/divlab", data={**offer, "csrf": token(neighbor)}).status_code == 409
+                assert b"Accept invitation" in member.get("/divlab").data
+                assert b"Accept invitation" not in neighbor.get("/divlab").data
+                neighbor_invite = {**assignment, "offer_id": dict(offers)["neighbor"], "csrf": token(steward)}
+                assert steward.post("/divlab", data=neighbor_invite).status_code == 404
+                def participation_action(client, action, **data):
+                    return client.post("/divlab", data={"csrf": token(client), "request_id": request_id,
+                                                      "action": action, **data})
+
+                assert participation_action(neighbor, "accept", offer_id=assignment["offer_id"]).status_code == 409
+                assert participation_action(member, "complete").status_code == 409
+                assert participation_action(member, "accept").status_code == 303
+                assert participation_action(member, "accept").status_code == 409
+                assert member.post("/account", data={
+                    "csrf": token(member), "action": "preferences", "messages": "on", "divlab": "on",
+                    "divlab_updates": "on", "divlab_reports": "on",
+                }).status_code == 303
+                assert participation_action(neighbor, "more_help").status_code == 409
+                assert participation_action(steward, "more_help").status_code == 303
+                assert steward.post("/divlab", data=neighbor_invite).status_code == 303
+                assert participation_action(neighbor, "accept").status_code == 303
+                assert b"2 confirmed of 2 places" in steward.get("/divlab").data
+                assert participation_action(neighbor, "withdraw").status_code == 303
+                assert b"1 confirmed of 2 places" in steward.get("/divlab").data
+                assert participation_action(member, "complete", completion_note="Private completion detail").status_code == 303
+                assert b"Private completion detail" in steward.get("/divlab").data
+                assert b"Private completion detail" not in neighbor.get("/divlab").data
+                assert participation_action(member, "withdraw").status_code == 409
+                assert participation_action(steward, "more_help").status_code == 303
+                updates = member.get("/notifications").data
+                assert updates.count(b"Divlab request needs more help") == 1
+                assert b"You offered help on this request and opted in to request updates." in updates
+                assert b"Divlab request needs more help" not in neighbor.get("/notifications").data
                 closed = {"action": "close", "request_id": request_id, "report_back": "Packets sorted."}
                 assert member.post("/divlab", data={**closed, "csrf": token(member)}).status_code == 404
                 assert steward.post("/divlab", data={**closed, "csrf": token(steward)}).status_code == 303
+                assert owner.execute("""
+                    SELECT child.closed_at, parent.closed_at IS NOT NULL
+                    FROM sandbox.divlab_requests child JOIN sandbox.divlab_requests parent
+                    ON child.parent_request_id = parent.id WHERE child.id = %s
+                """, (child_id,)).fetchone() == (None, True)
+                assert b"You offered help on this request and opted in to Report Backs." in member.get("/notifications").data
+                assert b"Divlab Report Back published" not in neighbor.get("/notifications").data
                 assert b"Packets sorted." in neighbor.get("/divlab").data
+                report = f"/divlab/{request_id}/report"
+                contribution = {"action": "save", "audience": "participants", "body": "Private report detail"}
+                assert visitor.get(report).location == "/login"
+                assert neighbor.post(report, data={**contribution, "csrf": token(neighbor)}).status_code == 403
+                assert member.post(report, data={**contribution, "csrf": token(member)}).status_code == 303
+                assert b"Private report detail" in steward.get(report).data
+                assert b"Private report detail" not in neighbor.get(report).data
+                assert member.post(report, data={
+                    **contribution, "csrf": token(member), "audience": "members",
+                }).status_code == 303
+                assert b"Private report detail" in neighbor.get(report).data
+                assert member.post(report, data={"action": "redact", "csrf": token(member)}).status_code == 303
+                assert b"Private report detail" not in neighbor.get(report).data
+
+                projects = steward.post("/projects", data={
+                    "csrf": token(steward), "title": "Garden test project", "description": "Private fixture",
+                })
+                assert projects.status_code == 303
+                project_url = projects.location
+
+                def project_action(client, action, **data):
+                    return client.post(project_url, data={"csrf": token(client), "action": action, **data})
+
+                assert member.get(project_url).status_code == 404
+                assert project_action(steward, "add_member", target="member").status_code == 303
+                assert project_action(steward, "add_member", target="neighbor").status_code == 303
+                assert project_action(member, "post", body="First private update").status_code == 303
+                assert b"New project update" not in neighbor.get("/notifications").data
+                assert project_action(steward, "notification_preferences", notify_updates="on").status_code == 303
+                assert project_action(member, "notification_preferences", notify_replies="on").status_code == 303
+                assert project_action(member, "post", body="Second private update").status_code == 303
+                update_id = owner.execute("SELECT max(id) FROM sandbox.project_posts").fetchone()[0]
+                assert b"You follow updates in this project." in steward.get("/notifications").data
+                assert b"Second private update" not in steward.get("/notifications").data
+                assert b"New project update" not in neighbor.get("/notifications").data
+                assert project_action(steward, "post", target=update_id, body="Private reply").status_code == 303
+                assert b"Reply to your project update" in member.get("/notifications").data
+                assert b"Private reply" not in member.get("/notifications").data
+                assert b"Private reply" in member.get(project_url).data
+
+                project_lot = owner.execute("SELECT min(id) FROM sandbox.seed_lots").fetchone()[0]
+                assert project_action(member, "link_seed_lot", target=project_lot).status_code == 403
+                assert project_action(steward, "link_seed_lot", target=project_lot).status_code == 303
+                assert project_action(steward, "link_tool", target=tool_id).status_code == 303
+                assert project_action(steward, "link_tool", target=9223372036854775807).status_code == 400
+                project_page = member.get(project_url).data
+                assert f'/lots/{project_lot}'.encode() in project_page
+                assert f'#tool-{tool_id}'.encode() in project_page
+                assert project_action(steward, "unlink_tool", target=tool_id).status_code == 303
+                assert f'#tool-{tool_id}'.encode() not in member.get(project_url).data
+                assert project_action(steward, "archive").status_code == 303
+                assert project_action(member, "post", body="No archived writes").status_code == 400
+                assert project_action(steward, "remove_member", target="member").status_code == 303
+                assert member.get(project_url).status_code == 404
+                assert b"Reply to your project update" not in member.get("/notifications").data
+                print("PASS: project notifications, resource links, membership revocation and Report Back privacy", flush=True)
                 assert steward.post("/divlab", data={**divlab_post, "title": "Label garden tools"}).status_code == 303
+                category = {"action": "add_category", "category_name": "Garden delivery"}
+                assert member.post("/divlab", data={**category, "csrf": token(member)}).status_code == 403
+                assert steward.post("/divlab", data={**category, "csrf": token(steward)}).status_code == 303
+                assert steward.post("/divlab", data={
+                    **category, "csrf": token(steward), "category_name": "garden delivery",
+                }).status_code == 400
+                timing = owner.execute("""
+                    SELECT to_char(clock_timestamp() AT TIME ZONE 'America/Chicago' + interval '2 days', 'YYYY-MM-DD"T"HH24:MI'),
+                           to_char(clock_timestamp() AT TIME ZONE 'America/Chicago' + interval '3 days', 'YYYY-MM-DD"T"HH24:MI')
+                """).fetchone()
+                detailed = {**divlab_post, "title": "Deliver garden supplies", "expires": timing[0], "desired": timing[1],
+                            "categories": ["Garden delivery", "Transportation"], "urgency": "urgent",
+                            "participant_limit": "3", "exchange_details": "Tool access in exchange"}
+                subscriptions = {"csrf": token(member), "action": "preferences", "divlab": "on",
+                                 "divlab_categories": ["Garden delivery", "Transportation"]}
+                assert member.post("/account", data={**subscriptions, "divlab_categories": ["Missing"]}).status_code == 400
+                assert member.post("/account", data=subscriptions).status_code == 303
+                for invalid in ({"categories": ["Not configured"]}, {"participant_limit": "0"},
+                                {"expires": "2000-01-01T12:00"}, {"desired": timing[0], "expires": timing[1]}):
+                    assert steward.post("/divlab", data={**detailed, **invalid}).status_code == 400
+                assert steward.post("/divlab", data=detailed).status_code == 303
+                inbox = member.get("/notifications").data
+                assert inbox.count(b"New Divlab request") == 1
+                assert b"You follow: Garden delivery, Transportation" in inbox
+                assert b"New Divlab request" not in neighbor.get("/notifications").data
+                assert member.post("/account", data={**subscriptions, "divlab_categories": []}).status_code == 303
+                assert steward.post("/divlab", data={**detailed, "title": "Another delivery"}).status_code == 303
+                assert member.get("/notifications").data.count(b"New Divlab request") == 1
+                assert member.post("/divlab", data={
+                    "csrf": token(member), "action": "add_topic", "kind": "skill", "topic_name": "Unauthorized",
+                }).status_code == 403
+                assert steward.post("/divlab", data={
+                    "csrf": token(steward), "action": "add_topic", "kind": "skill", "topic_name": "Seed sorting",
+                }).status_code == 303
+                topic_ids = dict(owner.execute(
+                    "SELECT name, id FROM sandbox.divlab_topics WHERE name IN ('Seed sorting', 'Mobile County')",
+                ).fetchall())
+                assert member.post("/account", data={
+                    **subscriptions, "divlab_topics": ["999999"],
+                }).status_code == 400
+                assert member.post("/account", data={
+                    **subscriptions, "divlab_topics": list(topic_ids.values()),
+                }).status_code == 303
+                assert neighbor.post("/account/profile", data={
+                    "csrf": token(neighbor), "interests": "Seed sorting", "operating_area": "Mobile County",
+                }).status_code == 303
+                targeted = {**detailed, "title": "Sort seeds in Mobile County", "divlab_topics": list(topic_ids.values())}
+                assert steward.post("/divlab", data={**targeted, "divlab_topics": ["999999"]}).status_code == 400
+                assert steward.post("/divlab", data=targeted).status_code == 303
+                inbox = member.get("/notifications").data
+                assert inbox.count(b"New Divlab request") == 2
+                assert b"Garden delivery, Service area: Mobile County, Skill: Seed sorting, Transportation" in inbox
+                assert b"New Divlab request" not in neighbor.get("/notifications").data
+                assert neighbor.post("/account", data={
+                    "csrf": token(neighbor), "action": "preferences", "divlab_topics": [topic_ids["Mobile County"]],
+                }).status_code == 303
+                assert steward.post("/divlab", data={
+                    **targeted, "title": "An area-only match", "categories": [],
+                    "divlab_topics": [topic_ids["Mobile County"]],
+                }).status_code == 303
+                assert b"You follow: Service area: Mobile County" in neighbor.get("/notifications").data
+                filtered = member.get("/divlab", query_string={"category": "Garden delivery"}).data
+                assert b"Deliver garden supplies" in filtered and b"Label garden tools" not in filtered
+                assert b"Participation limit: 3" in filtered and b"Tool access in exchange" in filtered
+                timed_id = owner.execute(
+                    "SELECT id FROM sandbox.divlab_requests WHERE title = 'Deliver garden supplies'",
+                ).fetchone()[0]
+                assert member.post("/divlab", data={**offer, "request_id": timed_id, "csrf": token(member)}).status_code == 303
+                timed_offer = owner.execute(
+                    "SELECT id FROM sandbox.divlab_offers WHERE request_id = %s AND volunteer = 'member'", (timed_id,),
+                ).fetchone()[0]
+                assert neighbor.post("/divlab", data={**offer, "request_id": timed_id, "csrf": token(neighbor)}).status_code == 303
+                timed_neighbor = owner.execute(
+                    "SELECT id FROM sandbox.divlab_offers WHERE request_id = %s AND volunteer = 'neighbor'", (timed_id,),
+                ).fetchone()[0]
+                assert steward.post("/divlab", data={
+                    **assignment, "request_id": timed_id, "offer_id": timed_neighbor, "csrf": token(steward),
+                }).status_code == 303
+                assert neighbor.post("/divlab", data={
+                    "action": "decline", "request_id": timed_id, "csrf": token(neighbor),
+                }).status_code == 303
+                assert b"Declined" in steward.get("/divlab", query_string={"category": "Garden delivery"}).data
+                owner.execute(
+                    "UPDATE sandbox.divlab_requests SET expires_at = clock_timestamp() - interval '1 second' WHERE id = %s",
+                    (timed_id,),
+                )
+                owner.commit()
+                assert b"Expired" in member.get("/divlab", query_string={"category": "Garden delivery"}).data
+                assert member.post("/divlab", data={**offer, "request_id": timed_id, "csrf": token(member)}).status_code == 409
+                assert steward.post("/divlab", data={
+                    **assignment, "request_id": timed_id, "offer_id": timed_offer, "csrf": token(steward),
+                }).status_code == 404
 
                 skill = {
                     "action": "publish", "skill": "Hand tool care", "description": "I can show basic cleaning.",

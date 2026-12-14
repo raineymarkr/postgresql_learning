@@ -1,0 +1,49 @@
+{% extends "account_layout.html" %}
+{% block title %}Report Back{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('divlab', _anchor='request-' ~ report.id) }}">Back to request</a></p>
+<h1>Report Back: {{ report.title }}</h1>
+<section class="panel">
+  <h2>Request summary</h2>
+  <p class="sheet-notes">{{ report.report_back }}</p>
+  {% if report.requester == g.account.username and report.report_back != 'Summary redacted by requester.' %}
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <p>Redacting removes the text from current records; backups may still contain it.</p>
+    <button class="secondary" name="action" value="redact_summary">Redact my summary</button>
+  </form>
+  {% endif %}
+</section>
+<h2>Contributions</h2>
+{% for item in report.contributions %}
+<article class="panel">
+  <h3>{{ item.author }}</h3>
+  <p>{{ 'Signed-in members' if item.audience == 'members' else 'Participants only' }} ·
+    <time datetime="{{ item.updated_at.isoformat() }}">{{ item.updated_at.strftime('%Y-%m-%d %H:%M %Z') }}</time></p>
+  <p class="sheet-notes">{{ 'Redacted by author.' if item.redacted_at else item.body }}</p>
+</article>
+{% else %}<p>No contributions visible to you yet.</p>{% endfor %}
+{% if report.participant %}
+{% set own = report.contributions | selectattr('author', 'equalto', g.account.username) | first %}
+<section class="panel">
+  <h2>Your contribution</h2>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Accomplishments, outcomes or lessons <textarea name="body" maxlength="2000" required>{{ own.body if own else '' }}</textarea></label>
+    <label>Who can read this?
+      <select name="audience">
+        <option value="participants">Participants only</option>
+        <option value="members"{% if own and own.audience == 'members' %} selected{% endif %}>Signed-in members</option>
+      </select>
+    </label>
+    <button name="action" value="save">Save contribution</button>
+  </form>
+  {% if own and not own.redacted_at %}
+  <form method="post" class="mt-2">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="secondary" name="action" value="redact">Redact my contribution</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

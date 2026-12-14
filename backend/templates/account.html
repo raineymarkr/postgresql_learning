@@ -1,4 +1,5 @@
 {% extends "account_layout.html" %}
+{% from "divlab_topics.html" import topic_checkboxes %}
 {% block title %}Your account{% endblock %}
 {% block content %}
   <h1>Your account</h1>
@@ -29,7 +30,18 @@
     <form method="post" class="notification-preferences">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <label><input type="checkbox" name="messages"{% if prefs.messages %} checked{% endif %}> Direct messages</label>
-      <label><input type="checkbox" name="divlab"{% if prefs.divlab %} checked{% endif %}> Divlab selections</label>
+      <label><input type="checkbox" name="divlab"{% if prefs.divlab %} checked{% endif %}> Divlab invitations</label>
+      <label><input type="checkbox" name="divlab_updates"{% if prefs.divlab_updates %} checked{% endif %}> More help requested on a Divlab request I offered to help with</label>
+      <label><input type="checkbox" name="divlab_reports"{% if prefs.divlab_reports %} checked{% endif %}> Report Backs on Divlab requests I offered to help with</label>
+      <fieldset>
+        <legend>New requests in followed categories</legend>
+        <p>Choose up to 20. A request matching several categories sends one in-app alert.</p>
+        {% for category in prefs.categories %}
+        <label><input type="checkbox" name="divlab_categories" value="{{ category }}"{% if category in prefs.followed_categories %} checked{% endif %}> {{ category }}</label>
+        {% endfor %}
+      </fieldset>
+      <p>Follow up to 20 skills and broad areas. This is separate from your profile and does not declare qualifications or where you live.</p>
+      {{ topic_checkboxes(prefs.topics, prefs.followed_topics) }}
       <button name="action" value="preferences">Save preferences</button>
     </form>
   </section>

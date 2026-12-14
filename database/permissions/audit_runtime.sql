@@ -21,8 +21,12 @@ BEGIN
            SELECT 1 FROM pg_namespace n JOIN pg_class c ON c.relnamespace = n.oid
            WHERE n.nspname = 'sandbox' AND (
                pg_get_userbyid(c.relowner) = current_user
-               OR CASE WHEN c.relkind IN ('r', 'p', 'v', 'm', 'f')
-                       THEN has_table_privilege(c.oid, 'DELETE,TRUNCATE,TRIGGER,MAINTAIN') ELSE false END
+                   OR CASE WHEN c.relkind IN ('r', 'p', 'v', 'm', 'f') THEN
+                       has_table_privilege(c.oid, 'TRUNCATE,TRIGGER,MAINTAIN')
+                       OR (c.relname NOT IN ('divlab_category_subscriptions', 'divlab_topic_subscriptions',
+                            'project_members', 'project_seed_lots', 'project_tools')
+                           AND has_table_privilege(c.oid, 'DELETE'))
+                       ELSE false END
            )
        )
        OR EXISTS (
@@ -30,6 +34,15 @@ BEGIN
            WHERE n.nspname = 'sandbox' AND pg_get_userbyid(p.proowner) = current_user
        ) THEN
         RAISE EXCEPTION 'Unexpected runtime creation, ownership or destructive table privileges';
+    END IF;
+
+    IF to_regclass('sandbox.schema_migrations') IS NOT NULL THEN
+        IF has_table_privilege('sandbox.schema_migrations', 'SELECT,INSERT,UPDATE,DELETE')
+           OR has_column_privilege('sandbox.divlab_requests', 'selected_offer_id', 'UPDATE')
+           OR has_column_privilege('sandbox.divlab_requests', 'parent_request_id', 'UPDATE')
+           OR has_column_privilege('sandbox.project_members', 'username', 'UPDATE') THEN
+            RAISE EXCEPTION 'Unexpected runtime privilege on migration history or historical references';
+        END IF;
     END IF;
 
     IF EXISTS (

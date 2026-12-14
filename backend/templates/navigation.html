@@ -8,6 +8,7 @@
       <a href="{{ url_for('tools') }}"{% if request.endpoint == 'tools' %} aria-current="page"{% endif %}>Tool library</a>
       <a href="{{ url_for('divlab') }}"{% if request.endpoint == 'divlab' %} aria-current="page"{% endif %}>Divlab</a>
       <a href="{{ url_for('skill_share') }}"{% if request.endpoint == 'skill_share' %} aria-current="page"{% endif %}>Skill Share</a>
+      <a href="{{ url_for('project_index') }}"{% if request.endpoint in ('project_index', 'project_detail') %} aria-current="page"{% endif %}>Projects</a>
     </nav>
     <nav class="personal-nav" aria-label="Personal" data-activity-url="{{ url_for('account_activity') }}">
       <a class="utility-link" href="{{ url_for('messages') }}" aria-label="Messages" title="Messages"

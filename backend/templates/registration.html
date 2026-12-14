@@ -10,7 +10,9 @@
       <input name="username" value="{{ username }}" autocomplete="username" minlength="3" maxlength="40" required>
     </label>
     <p>Use lowercase letters, numbers, hyphens or underscores. Your username identifies you in the group.</p>
-    <label>New password <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
+    <label>New password (at least {{ password_minimum }} characters)
+      <input name="password" type="password" autocomplete="new-password" minlength="{{ password_minimum }}" maxlength="256" required>
+    </label>
     <label>Confirm password <input name="confirmation" type="password" autocomplete="new-password" required></label>
     <button>Create account</button>
   </form>

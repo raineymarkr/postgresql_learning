@@ -78,9 +78,12 @@ def issue_invite(actor):
     return code
 
 
-def _new_password_hash(password, confirmation):
-    if not 12 <= len(password) <= 256:
-        raise ValueError("Use a password between 12 and 256 characters.")
+REGISTRATION_PASSWORD_MINIMUM = 7
+
+
+def _new_password_hash(password, confirmation, *, minimum=12):
+    if not minimum <= len(password) <= 256:
+        raise ValueError(f"Use a password between {minimum} and 256 characters.")
     if password != confirmation:
         raise ValueError("The new passwords do not match.")
     return generate_password_hash(password)
@@ -107,7 +110,7 @@ def register_account(code, username, password, confirmation):
                 raise ValueError("This invite is invalid, expired, or already used.")
             conn.execute(
                 "INSERT INTO sandbox.web_accounts (username, role, password_hash) VALUES (%s, 'member', %s)",
-                (username, _new_password_hash(password, confirmation)),
+                (username, _new_password_hash(password, confirmation, minimum=REGISTRATION_PASSWORD_MINIMUM)),
             )
             conn.execute(
                 "UPDATE sandbox.registration_invites SET claimed_by = %s WHERE digest = %s",
