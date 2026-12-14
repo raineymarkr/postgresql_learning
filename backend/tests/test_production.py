@@ -41,6 +41,29 @@ class ProductionConfigTests(TestCase):
             with self.assertRaisesRegex(ValueError, "Missing production settings"):
                 configure(config)
 
+    def test_production_prefix_requires_an_explicit_assignment(self):
+        settings = (
+            "DB_HOST=127.0.0.1\nDB_PORT=5432\nDB_NAME=seedbank_prod\nDB_USER=seedbank_prod_app\n"
+            "DB_PASSWORD=test-only\nSEEDBANK_SESSION_KEY=12345678901234567890123456789012\n"
+            "DEOWNING_PUBLIC_HOST=deowning.org\n"
+        )
+        with TemporaryDirectory() as directory, patch.dict(os.environ, {"DEOWNING_URL_PREFIX": "/inherited"}):
+            config = Path(directory) / "production.env"
+            for setting in ("", "DEOWNING_URL_PREFIX\n"):
+                with self.subTest(setting=setting):
+                    config.write_text(settings + setting, encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "Missing production settings: DEOWNING_URL_PREFIX"):
+                        configure(config)
+            for setting in ("/", "/deowning/", "deowning", "' '"):
+                with self.subTest(setting=setting):
+                    config.write_text(settings + f"DEOWNING_URL_PREFIX={setting}\n", encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "DEOWNING_URL_PREFIX must be empty or"):
+                        configure(config)
+            config.write_text(settings + "DEOWNING_URL_PREFIX=\n", encoding="utf-8")
+            host, mount = configure(config)
+            self.assertEqual((host, mount), ("deowning.org", ""))
+            self.assertEqual(waitress_settings(host, mount, 5090)["url_prefix"], "")
+
     def test_development_keeps_root_cookie_and_ignores_forwarded_prefix(self):
         with patch.dict(os.environ, {"SEEDBANK_SESSION_KEY": "local-test-secret-12345678901234567890",
                                      "SEEDBANK_LOCAL_HTTP": "1"}), patch("web.bootstrap_accounts"):

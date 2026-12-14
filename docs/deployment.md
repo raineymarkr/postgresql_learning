@@ -179,10 +179,11 @@ collisions rather than overwriting existing files:
 
 ~~~powershell
 $nginx = 'E:\server\nginx'
-Get-ChildItem "$release\deployment\nginx\deowning-nginx-*.conf" | ForEach-Object {
-    $destination = Join-Path "$nginx\conf" $_.Name
+'http', 'proxy', 'server' | ForEach-Object {
+    $source = Get-Item -LiteralPath "$release\deployment\nginx\deowning-nginx-$_.conf"
+    $destination = Join-Path "$nginx\conf" $source.Name
     if (Test-Path -LiteralPath $destination) { throw "Review existing include: $destination" }
-    Copy-Item -LiteralPath $_.FullName -Destination $destination
+    Copy-Item -LiteralPath $source.FullName -Destination $destination
 }
 ~~~
 
@@ -192,10 +193,14 @@ Add `include deowning-nginx-server.conf;` only inside the existing public
 Do not add another server block, change existing locations, modify global
 security headers or change the existing trusted `real_ip` configuration.
 
-The rate limit uses the post-`real_ip` client address and applies only to POSTs
+The rate limit uses the address Nginx sees after any trusted `real_ip` processing and applies only to POSTs
 on sign-in, registration, and recovery: 12 requests per minute per address
 with a burst of 10 and HTTP 429 when exceeded. Normal navigation and form GETs
-are exempt, and an empty key is not tracked. Shared IPs share the burst.
+are exempt, and an empty key is not tracked. Shared IPs share the burst. The VPS uses Layer 4 TCP
+forwarding **without PROXY protocol**, so the origin may see only the VPS
+address and share a single quota across all visitors. Do not trust client-sent
+forwarding headers to compensate. If this is a problem, coordinate a trusted
+client-address transport change on both ends before enabling it.
 Keep origin access constrained to the trusted VPS where appropriate. This
 example assumes the existing VPS-facing public server is used for these
 requests; verify that actual traffic reaches the selected block.
@@ -238,7 +243,7 @@ provides the matching context for URL generation outside a request and is not
 another mount. DeOwning does not use WSGI client IP for rate limiting. No proxy
 cache is enabled, Flask sends no-store, and the include does not add headers
 that would replace inherited server security headers. The proxy suppresses
-only Flask's duplicate `X-Content-Type-Options` because this public server
+Flask's duplicate `X-Content-Type-Options` only in the mounted include because that public server
 already sets the identical `nosniff` header with `always`. Verify that remains
 true when installing the include; Flask's CSP and cache directives pass through.
 
@@ -277,3 +282,106 @@ current schema**. Application rollback does not roll back migrations. If the
 database needs to roll back, stop writes, preserve a copy of the current
 database and plan a separately verified restore and data reconciliation. A
 restore to an older snapshot may omit writes made since that backup.
+
+## 8. Dedicated hostname cutover: deowning.org
+
+This is an application and proxy change only. Keep the database and roles,
+schema (migrations 000 through 023), and session signing key unchanged. Do not run the
+SQL installer or restore a database for this cutover. The existing DNS, TLS,
+HTTPS redirect and VPS forwarding stay in place. Schedule a short maintenance
+window because the two modes cannot share the same Waitress listener.
+
+### Prepare without changing running traffic
+
+1. Stage the reviewed hotfix in a separate release directory under the
+   existing production release layout. In that directory run
+   `.\scripts\install-production.ps1 -BuildOnly`; check that it succeeds.
+   Keep the deployed release and its installed dependencies for rollback.
+2. Follow section 7 for the backup. Record the current NSSM
+   `AppDirectory` and `AppParameters` with `nssm get DeOwning AppDirectory`
+   and `nssm get DeOwning AppParameters`. Back up the live Nginx config and
+   affected includes. Leave the old environment file untouched. Make a
+   protected copy alongside it named `production-root.env`, retaining its
+   ACL restrictions, with these two settings changed:
+
+   ~~~dotenv
+   DEOWNING_PUBLIC_HOST=deowning.org
+   DEOWNING_URL_PREFIX=
+   ~~~
+
+   The assignment must be present; a missing key, a bare key, and `/` are
+   not root settings. Keep the bootstrap setting absent on an existing install.
+3. Stage the hotfix versions of all five `deowning-nginx-*.conf` includes
+   together; the proxy include now leaves the upstream Host to each
+   location. Include `deowning-nginx-http.conf` once at HTTP scope. In the
+   existing `deowning.org` HTTPS server, replace its current catch-all proxy
+   location with `include deowning-nginx-root.conf;`, keeping the listener,
+   certificate and server-level security headers. The root proxy passes the
+   URI unchanged to `127.0.0.1:5090`, sends a fixed Host, and limits POSTs
+   to `/login`, `/register`, and `/recover` using the same policy as above.
+   In the existing HTTPS block(s) for `markrainey.me` and
+   `www.markrainey.me`, replace the DeOwning mounted locations with
+   `include deowning-nginx-redirect.conf;`. Do not modify unrelated
+   locations. Validate the complete candidate with the existing Nginx
+   `-t` command in section 5; do not reload yet.
+
+### Switch and verify
+
+In elevated PowerShell, set `$release` to the staged hotfix release and
+`$base` to the production base used above. Check each NSSM command succeeds
+before continuing; if anything fails, use the rollback below.
+
+~~~powershell
+$rootConfig = Join-Path "$base\config" 'production-root.env'
+nssm stop DeOwning
+nssm set DeOwning AppDirectory $release
+nssm set DeOwning AppParameters "-NoLogo -NoProfile -NonInteractive -File `"$release\scripts\start-production.ps1`" -ConfigFile `"$rootConfig`""
+nssm start DeOwning
+curl.exe -fsS -D - -o NUL -H "Host: deowning.org" http://127.0.0.1:5090/login
+~~~
+
+Expect 200 and a host-only `deowning_session` cookie with `Path=/`, Secure,
+HttpOnly and SameSite=Lax. Reload Nginx gracefully using section 5. Verify:
+
+~~~powershell
+curl.exe -fsS -D - -o NUL https://deowning.org/login
+curl.exe -fsS -o NUL https://deowning.org/static/intake.js
+curl.exe -fsS -D - -o NUL "https://www.markrainey.me/deowning/register?source=old"
+~~~
+
+Expect a 302 to `https://deowning.org/register?source=old`; check the legacy
+bare prefix, a deeper link, and an unrelated site location as well. Check
+HTTPS sign-in, navigation, and sign-out with an authorized test account.
+Waitress uses an empty `SCRIPT_NAME` at root (Flask `APPLICATION_ROOT=/`);
+mounted mode still uses `/deowning` and a cookie path of `/deowning/`.
+
+Legacy GET and HEAD requests preserve the remainder of the path and the
+query string. The redirect is temporary so browsers do not pin it through a
+rollback. Legacy POSTs return 405 rather than forwarding credentials or
+stale CSRF tokens to a different origin. Reopen old forms from the new
+domain before submitting. Old host-only sessions do not migrate; users
+sign in again with their existing credentials.
+
+Existing invites remain usable until used or expired (seven days from issue).
+The old registration page link redirects to the new one; paste the same
+separately shared code into the new form. Recovery works similarly while the
+code is still valid (up to one hour). The codes are stored and validated
+independently of the hostname. New links generated by the application use
+the new HTTPS hostname; do not put codes in URLs.
+
+### Roll back the hostname and application
+
+1. Restore the backed-up Nginx vhosts and includes (including the mounted
+   proxy settings together). Verify them with `nginx -t`; do not reload yet.
+2. Run `nssm stop DeOwning`. Restore the exact saved
+   `nssm set DeOwning AppDirectory <old-release-directory>` and
+   `nssm set DeOwning AppParameters <old-parameters>` values from preparation;
+   these point to the previous launcher and untouched mounted environment.
+   Run `nssm start DeOwning`. Run the raw mounted loopback probe from
+   section 6 and expect `Path=/deowning/`.
+3. Reload the restored Nginx config using section 5. Repeat the mounted
+   public smoke tests from section 6 and check unrelated locations. Do not
+   revert the schema or restore the backup: writes made during the new
+   hostname's operation are valid in both deployments. If users need the
+   reverted address, direct them to the old site; root-host sessions do not
+   transfer back.

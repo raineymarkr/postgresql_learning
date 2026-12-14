@@ -18,7 +18,11 @@ def configure(config: Path):
     required = {"DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD",
                 "SEEDBANK_SESSION_KEY", "DEOWNING_PUBLIC_HOST", "DEOWNING_URL_PREFIX"}
     optional = {"SEEDBANK_ACCOUNTS_FILE"}
-    missing = sorted(name for name in required if not (settings.get(name) or "").strip())
+    missing = sorted(
+        name for name in required
+        if settings.get(name) is None
+        or (name != "DEOWNING_URL_PREFIX" and not settings[name].strip())
+    )
     if missing:
         raise ValueError("Missing production settings: " + ", ".join(missing))
     if settings.keys() - required - optional:
@@ -33,8 +37,8 @@ def configure(config: Path):
     mount = settings["DEOWNING_URL_PREFIX"]
     if not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+", host):
         raise ValueError("DEOWNING_PUBLIC_HOST must be a lowercase DNS hostname without a scheme or port.")
-    if not re.fullmatch(r"(?:/[a-zA-Z0-9_-]+)+", mount):
-        raise ValueError("DEOWNING_URL_PREFIX must start with / and have no trailing slash.")
+    if mount != "" and not re.fullmatch(r"(?:/[a-zA-Z0-9_-]+)+", mount):
+        raise ValueError("DEOWNING_URL_PREFIX must be empty or start with / and have no trailing slash.")
     if settings.get("SEEDBANK_ACCOUNTS_FILE"):
         bootstrap = Path(settings["SEEDBANK_ACCOUNTS_FILE"])
         if not bootstrap.is_absolute():
