@@ -1,0 +1,65 @@
+{% macro skill_form(entry=none) %}
+<form method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="action" value="publish">
+  <label>Skill <input name="skill" maxlength="120" required{% if entry %} readonly value="{{ entry.skill }}"{% endif %}></label>
+  <label>What can you share? (optional)
+    <textarea name="description" maxlength="1000">{{ (entry.description or '') if entry else '' }}</textarea>
+  </label>
+  <p>Listed skills show your username to signed-in members. Do not include private contact details.</p>
+  <button>{{ 'Save and list' if entry else 'Share skill' }}</button>
+</form>
+{% endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skill Share · DeOwning</title>
+  {% include "frontend_assets.html" %}
+</head>
+<body>
+  {% include "navigation.html" %}
+  <main class="workspace">
+    <h1>Skill Share</h1>
+    <p>Find skills members have offered to share, or list one of your own.</p>
+    {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+    {% for message in get_flashed_messages() %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+    <form method="get" class="tracking-filters">
+      <div><label for="skill-query">Find a skill</label><input id="skill-query" name="query" type="search" value="{{ query }}" maxlength="120"></div>
+      <button>Search</button>
+    </form>
+    <div class="inventory-actions mt-3">
+      <details class="panel" data-modal data-primary>
+        <summary>Share a skill</summary>
+        {{ skill_form() }}
+      </details>
+    </div>
+    <section class="row g-3 mt-2" aria-label="Skills">
+      {% for entry in entries %}
+      <article class="col-sm-6 col-lg-4">
+        <div class="panel h-100">
+          <h2 class="h4 mt-0">{{ entry.skill }}</h2>
+          <p>{{ 'Your listing' if entry.mine else 'Shared by ' ~ entry.owner }}{% if not entry.listed %} · Hidden{% endif %}</p>
+          {% if entry.description %}<p class="sheet-notes">{{ entry.description }}</p>{% endif %}
+          {% if entry.mine %}
+          <details data-modal>
+            <summary>{{ 'Edit' if entry.listed else 'Relist' }} {{ entry.skill }}</summary>
+            {{ skill_form(entry) }}
+          </details>
+          {% if entry.listed %}
+          <form method="post" class="mt-2">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="action" value="hide">
+            <input type="hidden" name="entry_id" value="{{ entry.id }}">
+            <button class="secondary">Hide {{ entry.skill }}</button>
+          </form>
+          {% endif %}
+          {% endif %}
+        </div>
+      </article>
+      {% else %}<p>{{ 'No skills match this search.' if query else 'No skills listed yet.' }}</p>{% endfor %}
+    </section>
+  </main>
+</body>
+</html>

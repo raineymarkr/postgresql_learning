@@ -2,6 +2,8 @@
 
 BEGIN;
 
+\ir tests/require_test_database.sql
+
 SET LOCAL ROLE seedbank_test_app;
 
 \echo Running permission tests...

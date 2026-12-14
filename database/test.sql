@@ -2,6 +2,8 @@
 
 BEGIN;
 
+\ir tests/require_test_database.sql
+
 \echo Running database tests...
 
 \ir tests/001_inventory_balance.sql

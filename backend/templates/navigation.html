@@ -1,0 +1,34 @@
+<header class="site-header no-print">
+  <div class="nav-frame">
+    <a class="wordmark" href="{{ url_for('home') }}"{% if request.endpoint == 'home' %} aria-current="page"{% endif %}><span class="brand-mark" aria-hidden="true"></span>DeOwning</a>
+    {% if authenticated or request.endpoint == 'tracking_sheet' %}
+    <nav aria-label="DeOwning" class="site-nav">
+      <a href="{{ url_for('intake') }}"{% if request.endpoint in ('intake', 'lot_history') %} aria-current="page"{% endif %}>Inventory</a>
+      <a href="{{ url_for('tracking_sheet') }}"{% if request.endpoint == 'tracking_sheet' %} aria-current="page"{% endif %}>Tracking sheet</a>
+      <a href="{{ url_for('tools') }}"{% if request.endpoint == 'tools' %} aria-current="page"{% endif %}>Tool library</a>
+      <a href="{{ url_for('divlab') }}"{% if request.endpoint == 'divlab' %} aria-current="page"{% endif %}>Divlab</a>
+      <a href="{{ url_for('skill_share') }}"{% if request.endpoint == 'skill_share' %} aria-current="page"{% endif %}>Skill Share</a>
+    </nav>
+    <nav class="personal-nav" aria-label="Personal" data-activity-url="{{ url_for('account_activity') }}">
+      <a class="utility-link" href="{{ url_for('messages') }}" aria-label="Messages" title="Messages"
+         data-unread-key="unread_messages" data-unread-label="Unread messages"
+         {% if request.endpoint == 'messages' %}aria-current="page"{% endif %}
+         {% if header_activity.unread_messages %}aria-description="Unread messages"{% endif %}>
+        <span class="chat-icon" aria-hidden="true"></span>
+        {% if header_activity.unread_messages %}<span class="unread-dot" aria-hidden="true"></span>{% endif %}
+      </a>
+      <a class="utility-link" href="{{ url_for('notifications') }}" aria-label="Notifications" title="Notifications"
+         data-unread-key="unread_notifications" data-unread-label="Unread notifications"
+         {% if request.endpoint == 'notifications' %}aria-current="page"{% endif %}
+         {% if header_activity.unread_notifications %}aria-description="Unread notifications"{% endif %}>
+        <span class="bell-icon" aria-hidden="true"></span>
+        {% if header_activity.unread_notifications %}<span class="unread-dot" aria-hidden="true"></span>{% endif %}
+      </a>
+      <a class="utility-link" href="{{ url_for('account_settings') }}" aria-label="Account" title="Account"
+         {% if request.endpoint in ('account_settings', 'manage_accounts', 'update_avatar') %}aria-current="page"{% endif %}>
+        {% include "avatar.html" %}
+      </a>
+    </nav>
+    {% endif %}
+  </div>
+</header>

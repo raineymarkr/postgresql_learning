@@ -1,0 +1,18 @@
+{% extends "account_layout.html" %}
+{% block title %}Create an account{% endblock %}
+{% block content %}
+  <h1>Create an account</h1>
+  <p>Ask a steward for a one-time invite code.</p>
+  <form class="panel login" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Invite code <input name="invite" maxlength="43" autocomplete="off" required></label>
+    <label>Username
+      <input name="username" value="{{ username }}" autocomplete="username" minlength="3" maxlength="40" required>
+    </label>
+    <p>Use lowercase letters, numbers, hyphens or underscores. Your username identifies you in the group.</p>
+    <label>New password <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
+    <label>Confirm password <input name="confirmation" type="password" autocomplete="new-password" required></label>
+    <button>Create account</button>
+  </form>
+  <p><a href="{{ url_for('login') }}">Back to sign in</a></p>
+{% endblock %}

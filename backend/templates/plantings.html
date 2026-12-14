@@ -1,0 +1,64 @@
+<h2 id="plantings">Plantings</h2>
+{% if steward %}
+<details class="panel" data-modal>
+  <summary>Record a planting</summary>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="planting">
+    <input type="hidden" name="request_id" value="{{ planting_request_id }}">
+    <label>Source
+      <select name="batch_id">
+        <option value="">Seeds from this lot</option>
+        {% for event in lot.events if event.batch_id %}
+        <option value="{{ event.batch_id }}">Seedlings from batch {{ event.batch_id }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Date planted <input type="date" name="distributed_on" required></label>
+    <label>Number planted <input name="quantity" type="number" min="1" max="2147483647" step="1" required></label>
+    <label>Planting location <input name="planting_location" maxlength="200" required></label>
+    <label>Planting notes (optional) <textarea name="notes" maxlength="1000"></textarea></label>
+    <button>Record planting</button>
+  </form>
+</details>
+{% endif %}
+{% for entry in lot.plantings %}
+<section class="panel">
+  <h3>Planting {{ entry.id }}</h3>
+  <p>{{ entry.quantity }} {{ 'seedlings from batch ' ~ entry.batch_id if entry.batch_id else 'seeds' }} · {{ entry.distributed_on }}</p>
+  {% if steward %}
+  <p>Location: {{ entry.planting_location }}</p>
+  {% if entry.notes %}<p>{{ entry.notes }}</p>{% endif %}
+  <details data-modal>
+    <summary>Record an observation</summary>
+    <form method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="action" value="observation">
+      <input type="hidden" name="request_id" value="{{ observation_request_id }}">
+      <input type="hidden" name="planting_id" value="{{ entry.id }}">
+      <label>Date observed <input type="date" name="observed_on" min="{{ entry.distributed_on }}" required></label>
+      <label>Plants surviving (optional) <input type="number" name="surviving" min="0" step="1"></label>
+      <label>Plants established (optional) <input type="number" name="established" min="0" step="1"></label>
+      <label>Field and maintenance notes (optional) <textarea name="notes" maxlength="1000"></textarea></label>
+      <button>Record observation</button>
+    </form>
+  </details>
+  {% endif %}
+  {% if entry.observations %}
+  <details data-modal>
+    <summary>View observations for planting {{ entry.id }}</summary>
+    <div>
+  {% for observation in entry.observations %}
+  <p>
+    {{ observation.observed_on }} ·
+    Surviving: {{ observation.surviving if observation.surviving is not none else 'Unknown' }} ·
+    Established: {{ observation.established if observation.established is not none else 'Unknown' }}
+    {% if steward %}· {{ observation.actor }}{% endif %}
+  </p>
+  {% if observation.notes %}<p>{{ observation.notes }}</p>{% endif %}
+  {% endfor %}
+    </div>
+  </details>
+  {% else %}<p>No observations recorded.</p>{% endif %}
+</section>
+{% else %}<p>No plantings recorded.</p>{% endfor %}

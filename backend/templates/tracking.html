@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Seed tracking sheet · DeOwning</title>
+  {% include "frontend_assets.html" %}
+</head>
+<body>
+  {% include "navigation.html" %}
+  <main class="tracking-sheet">
+    <h1>Seed tracking sheet{% if selected_garden %} · {{ selected_garden.name }}{% endif %}</h1>
+    {% if error %}<p class="notice error no-print" role="alert">{{ error }}</p>{% endif %}
+    {% for message in get_flashed_messages() %}<p class="notice no-print" role="status">{{ message }}</p>{% endfor %}
+    {% if print_view %}
+    <p class="no-print"><a href="{{ url_for('tracking_sheet', **filters) }}">Back to tracking sheet</a> · Use your browser’s Print command.</p>
+    {% else %}
+    <form class="tracking-filters no-print" method="get">
+      <div><label for="tracking-query">Search</label><input id="tracking-query" type="search" name="query" maxlength="200" value="{{ filters.query }}"></div>
+      {% if steward %}
+      <div><label for="tracking-garden">Garden</label>
+        <select id="tracking-garden" name="garden">
+          <option value="">All gardens</option>
+          <option value="unassigned"{% if filters.garden == 'unassigned' %} selected{% endif %}>Not assigned</option>
+          {% for garden in gardens %}
+          <option value="{{ garden.id }}"{% if filters.garden == garden.id|string %} selected{% endif %}>{{ garden.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div><label for="tracking-survival">Survived to planting</label>
+        <select id="tracking-survival" name="survival">
+          <option value="">Any outcome</option>
+          {% for value in ('yes', 'no', 'unknown') %}
+          <option value="{{ value }}"{% if filters.survival == value %} selected{% endif %}>{{ value|capitalize }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div><label for="tracking-order">Sort by</label>
+        <select id="tracking-order" name="order">
+          <option value="name">Scientific name</option>
+          <option value="collected"{% if filters.order == 'collected' %} selected{% endif %}>Newest collection</option>
+          <option value="started"{% if filters.order == 'started' %} selected{% endif %}>Newest start</option>
+        </select>
+      </div>
+      <button>Apply</button>
+    </form>
+    {% if steward %}
+    <p class="tracking-exports no-print">
+      <a class="action-button secondary" href="{{ url_for('tracking_sheet', format='csv', **filters) }}">Download CSV</a> ·
+      <a class="action-button secondary" href="{{ url_for('tracking_sheet', format='print', **filters) }}">Print view</a>
+    </p>
+    <details class="panel no-print" data-modal>
+      <summary>{{ 'Edit garden sheet notes' if selected_garden else 'Add garden or edit sheet notes' }}</summary>
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label>Garden name <input name="name" maxlength="200" value="{{ selected_garden.name if selected_garden else '' }}" required></label>
+        <label>Sheet notes (optional) <textarea name="sheet_notes" maxlength="2000">{{ (selected_garden.sheet_notes or '') if selected_garden else '' }}</textarea></label>
+        <button>Save garden notes</button>
+      </form>
+    </details>
+    {% endif %}
+    {% endif %}
+    {% if rows %}
+    <div class="tracking-table" tabindex="0" role="region" aria-label="Seed tracking records">
+      <table class="table align-middle">
+        <thead><tr>{% for key, label in columns %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for row in rows %}
+        <tr>
+          {% for key, label in columns %}
+          <td{% if key in ('collection_date', 'started_on') %} class="tracking-date"{% endif %}>{% if key == 'lot_id' and not print_view %}<a href="{{ url_for('lot_history', lot_id=row.lot_id) }}">{{ row.lot_id }}</a>{% else %}{{ row[key] if row[key] is not none and row[key] != '' else '—' }}{% endif %}</td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p>No tracking records match these filters.</p>{% endif %}
+    {% if sheet_gardens %}
+    <h2>Garden sheet notes</h2>
+    {% for garden in sheet_gardens %}
+    <section><h3>{{ garden.name }}</h3><p class="sheet-notes">{{ garden.sheet_notes or 'No sheet notes recorded.' }}</p></section>
+    {% endfor %}
+    {% endif %}
+  </main>
+</body>
+</html>

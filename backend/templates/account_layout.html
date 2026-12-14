@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · DeOwning</title>
+  {% include "frontend_assets.html" %}
+</head>
+<body>
+  {% include "navigation.html" %}
+  <main class="{% block main_class %}{{ 'workspace' if authenticated else 'login-page' }}{% endblock %}">
+    {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+    {% for message in get_flashed_messages() %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

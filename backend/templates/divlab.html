@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Divlab · DeOwning</title>
+  {% include "frontend_assets.html" %}
+</head>
+<body>
+  {% include "navigation.html" %}
+  <main class="workspace">
+    <h1>Divlab</h1>
+    <p>Ask for help or offer time to a neighbor.</p>
+    {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+    {% for message in get_flashed_messages() %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+    <div class="inventory-actions">
+      <details class="panel" data-modal data-primary>
+        <summary>Ask for help</summary>
+        <form method="post">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="action" value="post">
+          <label>What needs doing? <input name="title" required maxlength="120"></label>
+          <label>Task details <textarea name="description" required maxlength="2000"></textarea></label>
+          <label>General area (optional) <input name="area" maxlength="120" placeholder="Neighborhood, not a street address"></label>
+          <label>Last day to offer help (optional) <input name="closes_on" type="date"></label>
+          <button>Post request</button>
+        </form>
+      </details>
+    </div>
+    <section class="row g-3 mt-2" aria-label="Help requests">
+      {% for entry in requests %}
+      <article class="col-md-6">
+        <div class="panel h-100">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <h2 class="h4 mt-0">{{ entry.title }}</h2>
+            <span class="badge {{ 'text-bg-success' if entry.status == 'Open' else 'text-bg-secondary' }}">{{ entry.status }}</span>
+          </div>
+          <p>Posted by {{ entry.requester }}{% if entry.area %} · {{ entry.area }}{% endif %}{% if entry.closes_on %} · Offers through {{ entry.closes_on }}{% endif %}</p>
+          <p class="sheet-notes">{{ entry.description }}</p>
+          {% if entry.report_back %}<p class="sheet-notes"><strong>Report back:</strong> {{ entry.report_back }}</p>{% endif %}
+          {% if entry.mine %}
+            {% for offer in entry.offers %}
+            <p>{{ offer.volunteer }} · {{ willingness[offer.willingness] }}{% if offer.selected %} · Selected{% endif %}</p>
+            {% if entry.status == 'Open' %}
+            <form method="post" class="mb-2">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <input type="hidden" name="action" value="assign">
+              <input type="hidden" name="request_id" value="{{ entry.id }}">
+              <input type="hidden" name="offer_id" value="{{ offer.id }}">
+              <button class="secondary">Select {{ offer.volunteer }}</button>
+            </form>
+            {% endif %}
+            {% else %}<p>No offers yet.</p>{% endfor %}
+            {% if entry.status != 'Closed' %}
+            <details data-modal>
+              <summary>Close request: {{ entry.title }}</summary>
+              <form method="post">
+                <input type="hidden" name="csrf" value="{{ csrf }}">
+                <input type="hidden" name="action" value="close">
+                <input type="hidden" name="request_id" value="{{ entry.id }}">
+                <label>Report back <textarea name="report_back" required maxlength="1000"></textarea></label>
+                <button>Close request</button>
+              </form>
+            </details>
+            {% endif %}
+          {% else %}
+            {% if entry.offers %}
+              <p>{{ 'You were selected.' if entry.offers[0].selected else 'Your offer: ' ~ willingness[entry.offers[0].willingness] }}</p>
+            {% endif %}
+            {% if entry.status == 'Open' %}
+            <details data-modal data-primary>
+              <summary>{{ 'Update offer' if entry.offers else 'Offer help' }}: {{ entry.title }}</summary>
+              <form method="post">
+                <input type="hidden" name="csrf" value="{{ csrf }}">
+                <input type="hidden" name="action" value="offer">
+                <input type="hidden" name="request_id" value="{{ entry.id }}">
+                <label>How willing are you to help?
+                  <select name="willingness">
+                    {% for key, label in willingness.items() %}
+                    <option value="{{ key }}"{% if entry.offers and entry.offers[0].willingness == key %} selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                </label>
+                <button>Save offer</button>
+              </form>
+            </details>
+            {% endif %}
+          {% endif %}
+        </div>
+      </article>
+      {% else %}<p>No help requests yet.</p>{% endfor %}
+    </section>
+  </main>
+</body>
+</html>

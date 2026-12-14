@@ -1,0 +1,78 @@
+{% extends "account_layout.html" %}
+{% block title %}Messages{% endblock %}
+{% block content %}
+  <h1>Messages</h1>
+  <div class="message-layout">
+    <aside class="panel" aria-label="Conversations">
+      <h2>Conversations</h2>
+      <a href="{{ url_for('messages') }}">New message</a>
+      <ul class="conversation-list">
+        {% for item in peers %}
+        <li><a href="{{ url_for('messages', **{'with': item.peer}) }}"{% if item.peer == peer %} aria-current="page"{% endif %}>{{ item.peer }}</a></li>
+        {% else %}
+        <li>No conversations yet.</li>
+        {% endfor %}
+      </ul>
+    </aside>
+    <section class="panel">
+      {% if peer %}
+      <h2>{{ peer }}</h2>
+      <form method="post" action="{{ url_for('messages') }}" class="d-flex flex-wrap gap-2 mb-3">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="recipient" value="{{ peer }}">
+        <button class="secondary" name="action" value="{{ 'unmute' if settings.muted else 'mute' }}">{{ 'Unmute' if settings.muted else 'Mute' }} conversation</button>
+        <button class="secondary" name="action" value="{{ 'unblock' if settings.blocked else 'block' }}">{{ 'Unblock' if settings.blocked else 'Block' }} {{ peer }}</button>
+      </form>
+      {% if showing_older %}<p><a href="{{ url_for('messages', **{'with': peer}) }}">Latest messages</a></p>{% endif %}
+      {% if older %}<p><a href="{{ url_for('messages', before=older, **{'with': peer}) }}">Older messages</a></p>{% endif %}
+      <ol class="message-list">
+        {% for item in entries %}
+        <li class="{{ 'message-outgoing' if item.sender == g.account.username else 'message-incoming' }}">
+          <strong>{{ 'You' if item.sender == g.account.username else item.sender }}</strong>
+          <time datetime="{{ item.sent_at.isoformat() }}">{{ item.sent_at.strftime('%b %d, %Y · %H:%M %Z') }}</time>
+          <p>{{ item.body }}</p>
+          {% if item.sender != g.account.username %}
+          <details>
+            <summary>Report this message</summary>
+            <p>Stewards will see this message, your username, and your reason, not the rest of the thread.</p>
+            <form method="post" action="{{ url_for('messages') }}">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <input type="hidden" name="recipient" value="{{ peer }}">
+              <input type="hidden" name="id" value="{{ item.id }}">
+              <label>Reason <textarea name="reason" maxlength="500" required></textarea></label>
+              <button class="secondary" name="action" value="report">Send report</button>
+            </form>
+          </details>
+          {% endif %}
+        </li>
+        {% else %}
+        <li>No messages with this member yet.</li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <h2>New message</h2>
+      {% endif %}
+      {% if can_reply or (not peer and recipients) %}
+      <form method="post" action="{{ url_for('messages') }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        {% if peer %}
+        <input type="hidden" name="recipient" value="{{ peer }}">
+        {% else %}
+        <label>Send to
+          <select name="recipient" required>
+            <option value="">Choose a member</option>
+            {% for member in recipients %}<option value="{{ member.username }}">{{ member.username }}</option>{% endfor %}
+          </select>
+        </label>
+        {% endif %}
+        <label>Message <textarea name="body" maxlength="2000" rows="4" required>{{ draft }}</textarea></label>
+        <button>Send message</button>
+      </form>
+      {% elif peer %}
+      <p>This member isn't currently accepting messages.</p>
+      {% else %}
+      <p>No other enabled members to message.</p>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

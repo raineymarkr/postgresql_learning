@@ -1,0 +1,62 @@
+{% extends "account_layout.html" %}
+{% block title %}Manage accounts{% endblock %}
+{% block content %}
+  <p><a href="{{ url_for('account_settings') }}">Back to your account</a></p>
+  <h1>Manage accounts</h1>
+  <section class="panel">
+    <h2>Invite a member</h2>
+    <p>Each invite works once and expires after seven days. Share the code privately.</p>
+    {% if code %}
+      <label>One-time invite code <input id="invite-code" value="{{ code }}" readonly></label>
+      <p role="status">Copy the code now; it is not shown again. Send it with the <a href="{{ url_for('register') }}">registration page</a>.</p>
+    {% else %}
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button name="action" value="invite">Create invite</button>
+      </form>
+    {% endif %}
+  </section>
+  <section class="panel">
+    <h2>Help someone reset their password</h2>
+    {% if recovery_code %}
+      <label>Recovery code for {{ recipient }} <input id="recovery-code" value="{{ recovery_code }}" readonly></label>
+      <p role="status">Send this code privately with the <a href="{{ url_for('recover') }}">reset page</a> link. It expires in one hour and won't be shown again.</p>
+    {% endif %}
+    <form method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Account to recover
+        <select name="username" required>
+          <option value="">Choose an account</option>
+          {% for account in accounts if account.enabled %}
+          <option value="{{ account.username }}">{{ account.username }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button name="action" value="recovery">Create recovery code</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>Member access</h2>
+    <p>Disabling an account blocks sign-in without removing its history.</p>
+    {% for account in accounts %}
+      <form method="post" aria-label="Access for {{ account.username }}" class="tracking-filters">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="username" value="{{ account.username }}">
+        <strong>{{ account.username }}</strong>
+        <label>Role
+          <select name="role">
+            <option value="member"{% if account.role == 'member' %} selected{% endif %}>Member</option>
+            <option value="steward"{% if account.role == 'steward' %} selected{% endif %}>Steward</option>
+          </select>
+        </label>
+        <label>Access
+          <select name="enabled">
+            <option value="yes"{% if account.enabled %} selected{% endif %}>Enabled</option>
+            <option value="no"{% if not account.enabled %} selected{% endif %}>Disabled</option>
+          </select>
+        </label>
+        <button name="action" value="access">Save</button>
+      </form>
+    {% endfor %}
+  </section>
+{% endblock %}

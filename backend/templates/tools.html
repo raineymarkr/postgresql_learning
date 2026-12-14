@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tool library · DeOwning</title>
+  {% include "frontend_assets.html" %}
+</head>
+<body>
+  {% include "navigation.html" %}
+  <main class="workspace">
+    <h1>Tool library</h1>
+    {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+    {% for message in get_flashed_messages() %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+    <form method="get" class="tracking-filters">
+      <div>
+        <label for="tool-query">Find a tool</label>
+        <input id="tool-query" type="search" name="query" maxlength="200" value="{{ query }}" placeholder="Name, tag, or storage location">
+      </div>
+      <button>Search</button>
+    </form>
+    {% if steward %}
+    <div class="inventory-actions mt-3">
+      <details class="panel" data-modal data-primary>
+        <summary>Register a tool</summary>
+        <form method="post">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="action" value="register">
+          <label>Tool name <input name="name" maxlength="120" required></label>
+          <label>Tool tag <input name="tag" maxlength="30" placeholder="e.g. GARDEN-01" required></label>
+          <label>Storage location <input name="storage_location" maxlength="200" required></label>
+          <label>Use and return instructions (optional) <textarea name="instructions" maxlength="2000"></textarea></label>
+          <button>Register tool</button>
+        </form>
+      </details>
+    </div>
+    {% endif %}
+    <section aria-label="Tool catalog" class="row g-3 mt-2">
+      {% for item in items %}
+      <article class="col-sm-6 col-lg-4">
+        <div class="panel h-100">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <h2 class="h4 mt-0">{{ item.name }}</h2>
+            <span class="badge {{ 'text-bg-warning' if item.under_review else ('text-bg-secondary' if item.checked_out else 'text-bg-success') }}">
+              {{ 'Awaiting inspection' if item.under_review else ('Checked out' if item.checked_out else 'Available') }}
+            </span>
+          </div>
+          <p><strong>{{ item.tag }}</strong> · {{ item.storage_location }}</p>
+          {% if item.borrowed_by_you %}<p>Checked out to you.</p>
+          {% elif item.borrower %}<p>Checked out to {{ item.borrower }}.</p>{% endif %}
+          {% if item.instructions %}
+          <details data-modal>
+            <summary>Instructions for {{ item.name }} ({{ item.tag }})</summary>
+            <div class="sheet-notes">{{ item.instructions }}</div>
+          </details>
+          {% endif %}
+          {% if not item.under_review and (not item.checked_out or item.return_loan_id) %}
+          <details data-modal{% if not item.checked_out %} data-primary{% endif %}>
+            <summary>{{ 'Check out' if not item.checked_out else 'Return' }} {{ item.name }} ({{ item.tag }})</summary>
+            <form method="post">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <input type="hidden" name="action" value="{{ 'checkout' if not item.checked_out else 'return' }}">
+              <input type="hidden" name="record_id" value="{{ item.id if not item.checked_out else item.return_loan_id }}">
+              {% if not item.checked_out %}
+              <p>Pick up and return this tool at {{ item.storage_location }}.</p>
+              {% else %}
+              <p>Confirm only after the tool is back at {{ item.storage_location }}.</p>
+              <label>Damage or safety concern (optional)
+                <textarea name="damage_note" maxlength="1000" aria-describedby="damage-help-{{ item.id }}"></textarea>
+              </label>
+              <p id="damage-help-{{ item.id }}">A report keeps the tool out of circulation until a steward checks it.</p>
+              {% endif %}
+              <button>{{ 'Confirm checkout' if not item.checked_out else 'Confirm return' }}</button>
+            </form>
+          </details>
+          {% endif %}
+          {% if item.review_loan_id %}
+          <details data-modal>
+            <summary>Review damage to {{ item.name }} ({{ item.tag }})</summary>
+            <form method="post">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <input type="hidden" name="action" value="review">
+              <input type="hidden" name="record_id" value="{{ item.review_loan_id }}">
+              <p class="sheet-notes"><strong>Reported:</strong> {{ item.damage_note }}</p>
+              <p>Only mark the tool ready after checking that it can safely be borrowed again.</p>
+              <label>Inspection notes <textarea name="review_note" maxlength="1000" required></textarea></label>
+              <button>Mark ready to lend</button>
+            </form>
+          </details>
+          {% endif %}
+        </div>
+      </article>
+      {% else %}
+      <p>{{ 'No tools match this search.' if query else 'No tools have been registered yet.' }}</p>
+      {% endfor %}
+    </section>
+  </main>
+</body>
+</html>

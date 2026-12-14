@@ -1,0 +1,10 @@
+{
+  "name": "deowning-seedbank-ui",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build-frontend.mjs"
+  },
+  "dependencies": {
+    "bootstrap": "5.3.9"
+  }
+}

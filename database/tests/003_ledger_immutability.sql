@@ -63,7 +63,10 @@ BEGIN
 
     -- TEST 3: Prohibit TRUNCATE
     BEGIN
-        TRUNCATE sandbox.inventory_events;
+        -- Include the referencing table so this exercises the ledger trigger,
+        -- not PostgreSQL's separate foreign-key protection.
+        TRUNCATE sandbox.inventory_events, sandbox.propagation_batches, sandbox.distributions,
+                 sandbox.planting_observations;
         
         RAISE EXCEPTION
             'FAIL: Ledger truncate permitted';

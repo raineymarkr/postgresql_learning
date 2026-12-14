@@ -1,0 +1,5 @@
+{% if g.account.has_avatar %}
+  <img class="profile-avatar" src="{{ url_for('account_avatar') }}" alt="" width="36" height="36">
+{% else %}
+  <span class="profile-avatar" aria-hidden="true">{{ g.account.username[:2]|upper }}</span>
+{% endif %}

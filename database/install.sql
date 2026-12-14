@@ -11,5 +11,18 @@
 \ir migrations/008_inventory_reason_type.sql
 \ir migrations/009_inventory_direction_constraint.sql
 \ir migrations/010_create_indexes.sql
+\ir migrations/011_correction_metadata.sql
+\ir migrations/012_propagation_batches.sql
+\ir migrations/013_distributions.sql
+\ir migrations/014_planting_monitoring.sql
+\ir migrations/015_tracking_sheet.sql
+\ir migrations/016_tool_lending.sql
+\ir migrations/017_damaged_tool_returns.sql
+\ir migrations/018_divlab.sql
+\ir migrations/019_skill_share.sql
+\ir migrations/020_accounts.sql
+\ir migrations/021_member_communications.sql
+\ir migrations/022_account_header.sql
+\ir migrations/023_conversation_controls.sql
 
 \echo Database installation completed successfully.

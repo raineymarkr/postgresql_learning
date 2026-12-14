@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Seed bank · {{ 'Lot history' if lot else ('Inventory' if authenticated else 'Sign in') }}</title>
+  {% include "frontend_assets.html" %}
+</head>
+<body>
+  {% include "navigation.html" %}
+  <main class="{{ 'login-page' if not authenticated else 'workspace' }}">
+    {% if lot %}<p><a href="{{ url_for('intake') }}">Back to inventory</a></p>{% endif %}
+    <h1>{{ ('Lot ' ~ lot.id) if lot else (('Seed intake' if steward else 'Seed inventory') if authenticated else 'Sign in') }}</h1>
+    {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+    {% for message in get_flashed_messages() %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+    {% if not authenticated %}
+    <form class="panel login" method="post" action="{{ url_for('login') }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Username <input name="username" autocomplete="username" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button>Sign in</button>
+    </form>
+    <p>Have an invite? <a href="{{ url_for('register') }}">Create an account</a>.</p>
+    <p><a href="{{ url_for('recover') }}">Reset your password</a></p>
+    {% elif lot %}
+    <div class="lot-banner">
+      <i>{{ lot.scientific_name }}</i>
+      <strong>{{ lot.balance }} seeds available</strong>
+    </div>
+    <nav class="section-nav" aria-label="Lot sections">
+      <a href="#batches">Propagation</a><a href="#distributions">Distributions</a>
+      <a href="#plantings">Plantings</a><a href="#ledger">Inventory history</a>
+    </nav>
+    {% if steward %}
+    <details class="panel" data-modal>
+      <summary>Edit tracking details</summary>
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="action" value="tracking">
+        <label>Garden
+          <select name="garden_id">
+            <option value="">Not assigned</option>
+            {% for garden in gardens %}
+            <option value="{{ garden.id }}"{% if lot.tracking_garden_id == garden.id %} selected{% endif %}>{{ garden.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Reported ecotype (optional) <input name="reported_ecotype" maxlength="200" value="{{ lot.reported_ecotype or '' }}"></label>
+        <label>Lot tracking notes (optional) <textarea name="tracking_notes" maxlength="1000">{{ lot.tracking_notes or '' }}</textarea></label>
+        <button>Save tracking details</button>
+      </form>
+    </details>
+    <details class="panel" data-modal>
+      <summary>Record correction</summary>
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="action" value="correction">
+        <label>Seed adjustment <input name="change" type="number" step="1" required aria-describedby="change-help"></label>
+        <p id="change-help">Use a positive number to add seeds or a negative number to subtract them.</p>
+        <label>Explanation <textarea name="explanation" maxlength="1000" required></textarea></label>
+        <button>Record correction</button>
+      </form>
+    </details>
+    {% endif %}
+    <h2 id="batches">Propagation batches</h2>
+    {% if steward %}
+    <details class="panel" data-modal>
+      <summary>Start a batch</summary>
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="action" value="start_batch">
+        <label>Date started <input name="started_on" type="date" required></label>
+        <label>Seeds started <input name="seed_count" type="number" min="1" max="2147483647" step="1" required></label>
+        <label>Method (optional) <input name="method" maxlength="200"></label>
+        <label>Growing location (optional) <input name="growing_location" maxlength="200"></label>
+        <label>Batch notes (optional) <textarea name="notes" maxlength="1000"></textarea></label>
+        <button>Start batch</button>
+      </form>
+    </details>
+    {% endif %}
+    {% for event in lot.events if event.batch_id %}
+    <section class="panel">
+      <h3>Batch {{ event.batch_id }}</h3>
+      <p>{{ -event.quantity_change }} seeds started on {{ event.started_on }}{% if event.method %} · {{ event.method }}{% endif %}</p>
+      <p>
+        Produced: {{ event.seedlings_produced if event.seedlings_produced is not none else 'Unknown' }} ·
+        Surviving: {{ event.seedlings_surviving if event.seedlings_surviving is not none else 'Unknown' }} ·
+        Survived to planting: {{ 'Unknown' if event.survived_to_planting is none else ('Yes' if event.survived_to_planting else 'No') }}
+      </p>
+      {% if event.growing_location %}<p>Growing location: {{ event.growing_location }}</p>{% endif %}
+      {% if event.batch_notes %}<p>{{ event.batch_notes }}</p>{% endif %}
+      {% if event.germination_notes %}<p>Germination: {{ event.germination_notes }}</p>{% endif %}
+      {% if steward %}
+      <details data-modal>
+        <summary>Update outcome</summary>
+        <form method="post">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="action" value="outcome">
+          <input type="hidden" name="batch_id" value="{{ event.batch_id }}">
+          <label>Seedlings produced (optional) <input name="produced" type="number" min="0" step="1" value="{{ event.seedlings_produced if event.seedlings_produced is not none else '' }}"></label>
+          <label>Seedlings surviving, including those already distributed (optional) <input name="surviving" type="number" min="0" step="1" value="{{ event.seedlings_surviving if event.seedlings_surviving is not none else '' }}"></label>
+          <label>Survived to planting
+            <select name="survived_to_planting">
+              <option value="">Unknown</option>
+              <option value="yes"{% if event.survived_to_planting is sameas true %} selected{% endif %}>Yes</option>
+              <option value="no"{% if event.survived_to_planting is sameas false %} selected{% endif %}>No</option>
+            </select>
+          </label>
+          <label>Germination notes (optional) <textarea name="germination_notes" maxlength="1000">{{ event.germination_notes or '' }}</textarea></label>
+          <button>Save outcome</button>
+        </form>
+      </details>
+      {% endif %}
+    </section>
+    {% else %}<p>No batches started from this lot.</p>{% endfor %}
+    <h2 id="distributions">Distributions</h2>
+    {% if steward %}
+    <details class="panel" data-modal>
+      <summary>Record a distribution</summary>
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="action" value="distribution">
+        <input type="hidden" name="request_id" value="{{ distribution_request_id }}">
+        <label>Source
+          <select name="batch_id">
+            <option value="">Seeds from this lot</option>
+            {% for event in lot.events if event.batch_id %}
+            <option value="{{ event.batch_id }}">Seedlings from batch {{ event.batch_id }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Date distributed <input type="date" name="distributed_on" required></label>
+        <label>Number distributed <input type="number" name="quantity" min="1" max="2147483647" step="1" required></label>
+        <label>Recipient (optional) <input name="recipient" maxlength="200"></label>
+        <label>Destination (optional) <input name="destination" maxlength="200"></label>
+        <label>Purpose (optional) <input name="purpose" maxlength="200"></label>
+        <label>Notes (optional) <textarea name="notes" maxlength="1000"></textarea></label>
+        <button>Record distribution</button>
+      </form>
+    </details>
+    {% endif %}
+    {% for entry in lot.distributions %}
+    <article class="panel">
+      <p><strong>{{ entry.quantity }} {{ 'seedlings from batch ' ~ entry.batch_id if entry.batch_id else 'seeds' }}</strong> · {{ entry.distributed_on }}</p>
+      {% if steward %}
+      <p>Recorded by {{ entry.actor }}</p>
+      {% if entry.recipient %}<p>Recipient: {{ entry.recipient }}</p>{% endif %}
+      {% if entry.destination %}<p>Destination: {{ entry.destination }}</p>{% endif %}
+      {% if entry.purpose %}<p>Purpose: {{ entry.purpose }}</p>{% endif %}
+      {% if entry.notes %}<p>{{ entry.notes }}</p>{% endif %}
+      {% endif %}
+    </article>
+    {% else %}<p>No distributions recorded.</p>{% endfor %}
+    {% include "plantings.html" %}
+    <h2 id="ledger">Inventory history</h2>
+    {% if lot.events %}
+    <div class="table-shell"><table class="table align-middle">
+      <thead><tr><th scope="col">Time</th><th scope="col">Reason</th><th scope="col">Seed change</th>{% if steward %}<th scope="col">Correction details</th>{% endif %}</tr></thead>
+      <tbody>
+      {% for event in lot.events %}
+      <tr>
+        <td>{{ event.created_at.strftime('%Y-%m-%d %H:%M %z') }}</td>
+        <td>{{ 'Propagation' if event.batch_id else (event.allocation_kind or event.reason.replace('_', ' '))|capitalize }}</td>
+        <td>{{ "%+d"|format(event.quantity_change) }}</td>
+        {% if steward %}<td>{% if event.actor %}{{ event.actor }}: {{ event.explanation }}{% else %}—{% endif %}</td>{% endif %}
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p>No inventory events recorded.</p>{% endif %}
+    {% elif species is defined %}
+    {% if steward %}
+    <div class="inventory-actions">
+      <details class="panel" data-modal>
+        <summary>Register species</summary>
+        <form method="post">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="action" value="species">
+          <label>Scientific name <input name="scientific_name" required></label>
+          <label>Common name (optional) <input name="common_name"></label>
+          <button>Register species</button>
+        </form>
+      </details>
+      {% if species %}
+      <details class="panel" data-modal data-primary>
+        <summary>Register seed lot</summary>
+        <form method="post">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="action" value="lot">
+          <label>Species
+            <select name="species_id" required>
+              <option value="">Select a species</option>
+              {% for plant in species %}
+              <option value="{{ plant.id }}">{{ plant.scientific_name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Collection date (optional) <input name="collection_date" type="date"></label>
+          <label>Collection area (optional) <input name="collection_location" placeholder="County or region"></label>
+          <label>Opening seed count (optional) <input name="opening_seeds" type="number" min="0" max="2147483647" step="1"></label>
+          <button>Register lot</button>
+        </form>
+        </details>
+      {% endif %}
+    </div>
+    {% endif %}
+    <h2>Seed lots</h2>
+    {% if lots %}
+    <div class="table-shell"><table class="table align-middle">
+      <thead><tr><th scope="col">Lot</th><th scope="col">Species</th><th scope="col">Collected</th><th scope="col">Seeds available</th></tr></thead>
+      <tbody>
+      {% for item in lots %}
+      <tr><td><a href="{{ url_for('lot_history', lot_id=item.id) }}">Lot {{ item.id }}</a></td><td><i>{{ item.scientific_name }}</i></td><td>{{ item.collection_date or '—' }}</td><td>{{ item.balance }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p>No seed lots registered yet.</p>{% endif %}
+    <h2>Species catalog</h2>
+    {% if species %}
+    <div class="table-shell"><table class="table align-middle">
+      <thead><tr><th scope="col">Scientific name</th><th scope="col">Common name</th></tr></thead>
+      <tbody>
+      {% for plant in species %}
+      <tr><td><i>{{ plant.scientific_name }}</i></td><td>{{ plant.common_name or '—' }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+    <p>No species registered yet.</p>
+    {% endif %}
+    {% endif %}
+  </main>
+</body>
+</html>

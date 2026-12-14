@@ -1,0 +1,39 @@
+{% extends "account_layout.html" %}
+{% block title %}Home{% endblock %}
+{% block main_class %}workspace home-workspace{% endblock %}
+{% block content %}
+  <section class="home-hero">
+    <h1>{{ 'Welcome, ' ~ g.account.username if authenticated else 'DeOwning' }}</h1>
+    {% if authenticated %}
+    <p>Share seeds, tools, skills, and work with your community.</p>
+    {% else %}
+    <p>A shared workspace for community seed banks, tool lending, mutual aid, and skill sharing.</p>
+    <div class="home-actions">
+      <a class="action-button" href="{{ url_for('login') }}">Sign in</a>
+      <a class="action-button" href="{{ url_for('register') }}">Join with an invite</a>
+    </div>
+    {% endif %}
+  </section>
+  {% if authenticated %}
+  <h2>Your workspace</h2>
+  <div class="home-grid">
+    <section class="panel">
+      <h3><a href="{{ url_for('intake') }}">Seed bank</a></h3>
+      <p>Browse seed lots, available inventory, and lot history.</p>
+      <a href="{{ url_for('tracking_sheet') }}">Open tracking sheet</a>
+    </section>
+    <section class="panel">
+      <h3><a href="{{ url_for('tools') }}">Tool library</a></h3>
+      <p>Find, borrow, and return shared tools.</p>
+    </section>
+    <section class="panel">
+      <h3><a href="{{ url_for('divlab') }}">Divlab</a></h3>
+      <p>Ask for a hand, volunteer, or report back on shared work.</p>
+    </section>
+    <section class="panel">
+      <h3><a href="{{ url_for('skill_share') }}">Skill Share</a></h3>
+      <p>Find someone to learn from or offer a skill of your own.</p>
+    </section>
+  </div>
+  {% endif %}
+{% endblock %}

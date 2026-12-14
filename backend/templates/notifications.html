@@ -1,0 +1,37 @@
+{% extends "account_layout.html" %}
+{% block title %}Notifications{% endblock %}
+{% block content %}
+  <h1>Notifications</h1>
+  <div class="notification-feed">
+    <section class="panel">
+      <h2>Activity</h2>
+      {% if unread %}
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="secondary" name="action" value="read_all">Mark all {{ unread }} as read</button>
+      </form>
+      {% endif %}
+      <ul class="notification-list">
+        {% for alert in alerts %}
+        <li>
+          {% if alert.kind == 'message' %}
+          <a href="{{ url_for('messages', **{'with': alert.sender}) }}">Message from {{ alert.sender }}</a>
+          {% else %}
+          <a href="{{ url_for('divlab') }}">Your offer was selected in Divlab</a>
+          {% endif %}
+          <time datetime="{{ alert.created_at.isoformat() }}">{{ alert.created_at.strftime('%b %d, %Y · %H:%M %Z') }}</time>
+          {% if not alert.read_at %}
+          <form method="post">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="id" value="{{ alert.id }}">
+            <button class="secondary" name="action" value="read">Mark as read</button>
+          </form>
+          {% endif %}
+        </li>
+        {% else %}
+        <li>No notifications yet.</li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
+{% endblock %}

@@ -1,0 +1,10 @@
+{
+  "garden-steward": {
+    "role": "steward",
+    "password_hash": "scrypt:32768:8:1$QSz5y5v78BZguWDR$d4fb2fb78aef836498ba54e0a49da78263b6b89db8ba3c9e4a4f157afb277a5138ea4b7f67e4f4e7575f424f499534e6f0d97dc13533243cf1f277c7e3092d71"
+  },
+  "garden-member": {
+    "role": "member",
+    "password_hash": "scrypt:32768:8:1$z3SPdRrHZVOZ2vFk$b37e0838886cd272d2bb8454d377c70d43510d5a070bc36485bb5a022d25510be57fb70f074209ce094ab37c9f4e4a1f184ffdf126fb7bf01f2e82b625f1d80d"
+  }
+}
